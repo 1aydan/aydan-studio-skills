@@ -399,12 +399,14 @@ def playblast(out_path, view='front3q', fmt='FFMPEG', scale=0.5):
 
 
 def reel(out_path, actions=None, action_tag=None, view='front3q', scale=0.75, loop_repeats=2, hold=10, label=True,
-         font_size=None, keep_frames=False):
+         font_size=None, keep_frames=False, frame_hook=None):
     """ONE video of all clips back to back (call setup() first; teardown() afterwards).
     actions: names in order, or None = every action tagged `action_tag` (the clips.py tag), else every action that
     animates the armature. Each clip is rendered once as PNG frames, loops are repeated `loop_repeats` times, the
     last frame is held `hold` frames, and the clip name (+ frame count, LOOP / root-motion hints) is burnt in with a
-    sequencer text strip. Assembled in a temporary scene and encoded to H.264. Returns dict(path, clips, frames)."""
+    sequencer text strip. Assembled in a temporary scene and encoded to H.264. Returns dict(path, clips, frames).
+    frame_hook(scene, action, frame): called before every frame, which is then rendered as a still (an animation
+    render ignores changes made from frame handlers) - e.g. swap mesh variants mid-clip (a head popping off)."""
     import shutil
     sc = bpy.context.scene
     piv = bpy.data.objects['ANIM_CamPivot']
@@ -440,8 +442,15 @@ def reel(out_path, actions=None, action_tag=None, view='front3q', scale=0.75, lo
             d = os.path.join(tmp, act.name)
             os.makedirs(d, exist_ok=True)
             sc.frame_start, sc.frame_end = s, e
-            sc.render.filepath = os.path.join(d, 'f_')
-            bpy.ops.render.render(animation=True)
+            if frame_hook:
+                for fr in range(s, e + 1):
+                    sc.frame_set(fr)
+                    frame_hook(sc, act, fr)
+                    sc.render.filepath = os.path.join(d, 'f_%04d' % fr)
+                    bpy.ops.render.render(write_still=True)
+            else:
+                sc.render.filepath = os.path.join(d, 'f_')
+                bpy.ops.render.render(animation=True)
             files = sorted(f for f in os.listdir(d) if f.startswith('f_') and f.endswith('.png'))
             rendered.append((act, d, files, loop))
         # assemble in a temporary sequencer scene

@@ -61,6 +61,13 @@ def export(armature, meshes, char, out_dir, action_tag=None, actions=None, only=
     O = dict(DEFAULT_OPTS if use_better else BUILTIN_OPTS, **(opts or {}))
     ad = arm.animation_data or arm.animation_data_create()
     keep = (ad.action, ad.action_slot, sc.frame_start, sc.frame_end, sc.frame_current)
+    # animators often lock or hide meshes (e.g. split variants); selection-only export needs them selectable + visible
+    unselectable = [o for o in [arm] + mobs if o.hide_select]
+    hidden = [o for o in [arm] + mobs if o.hide_get()]
+    for o in unselectable:
+        o.hide_select = False
+    for o in hidden:
+        o.hide_set(False)
     written = []
     try:
         if not skip_mesh:
@@ -106,6 +113,10 @@ def export(armature, meshes, char, out_dir, action_tag=None, actions=None, only=
         sc.frame_start, sc.frame_end = keep[2], keep[3]
         sc.frame_set(keep[4])
         _select_only([arm])
+        for o in unselectable:
+            o.hide_select = True
+        for o in hidden:
+            o.hide_set(True)
     return written
 
 

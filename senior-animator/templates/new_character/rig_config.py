@@ -2,6 +2,8 @@
 # 1. Prefer: inspect_character.draft_rig_config(ARM, MESH, path, slug) writes a buildable draft for ANY skeleton.
 #    Otherwise copy this folder to assets/<character_slug>/ and fill it in by hand.
 # 2. FACING / SIDE_TOKENS come from inspect_character.analyze(); bone names from inspect().
+#    ENGINE: run engine_skeletons.rename() on the armature BEFORE this config. Unreal tokens are suffixes
+#    (S = '_l'), so write bone names as 'upperarm' + S instead of the prefix form S + 'Shoulder' used below.
 # 3. Run inside Blender:
 #    p = r"<skill>\assets\<slug>\rig_config.py"; g = {'__file__': p}; exec(open(p).read(), g); g['REPORT']
 #    REPORT must show rest_errors == {} and pole errors ~0.
@@ -19,6 +21,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))  # this character's folder: as
 SKILL = os.path.dirname(os.path.dirname(HERE))     # the skill folder
 lib = {'__file__': os.path.join(SKILL, 'scripts', 'rig_builder.py')}
 exec(open(lib['__file__'], encoding='utf-8').read(), lib)
+ENGINE = 'Generic'                   # TODO 'Unreal 5' | 'Unreal 4' | 'Unity' | 'Godot' | 'Generic'
+eng = {'__file__': os.path.join(SKILL, 'scripts', 'engine_skeletons.py')}
+exec(open(eng['__file__'], encoding='utf-8').read(), eng)
 FACING = '-Y'                        # TODO analyze()['facing']
 SIDE_TOKENS = ('L_', 'R_')           # TODO analyze()['side_tokens'] (character's left first)
 sides = lambda fn: lib['sides'](fn, SIDE_TOKENS)   # sides(lambda s, S, sx: [...]): s='L'/'R', S=token, sx=+1 left
@@ -73,4 +78,6 @@ CFG = dict(
 )
 
 REPORT = lib['build_rig'](CFG)
+REPORT['engine_helpers'] = eng['add_helpers'](ARM, ENGINE)   # build_rig clears their constraints, so this runs after it
+REPORT['engine_missing'] = eng['check'](ARM, ENGINE)['missing']
 print('rig report', REPORT)

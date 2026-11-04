@@ -152,7 +152,8 @@ class %(ID)s_OT_set_action(bpy.types.Operator):
         if ad.action_slot is None and act.slots:
             ad.action_slot = act.slots[0]
         sc = context.scene
-        sc.frame_start, sc.frame_end = int(act.frame_range[0]), int(act.frame_range[1])
+        loop = bool(act.get("loop")) or act.use_cyclic   # frame N == frame 0: stop at N-1 so loops play seamlessly
+        sc.frame_start, sc.frame_end = int(act.frame_range[0]), int(act.frame_range[1]) - (1 if loop else 0)
         sc.frame_set(sc.frame_start)
         return {"FINISHED"}
 
@@ -440,7 +441,7 @@ def build_rig(CFG):
     # sidebar panel stored in the .blend (re-registers on load when scripts are trusted)
     panel = dict(dict(id='RIG', label='Rig', category='Rig', action_tag='anim_clip'), **CFG.get('panel', {}))
     ui = UI_TEMPLATE % dict(armature=arm.name, settings_bone=SET, colls=tuple(g for g in groups),
-                            ik_props=tuple(ik['prop'] for ik in iks), space_props=tuple(s['prop'] for s in spaces),
+                            ik_props=tuple(dict.fromkeys(ik['prop'] for ik in iks)), space_props=tuple(p for p in dict.fromkeys(s['prop'] for s in spaces) if p not in [ik['prop'] for ik in iks]),
                             action_tag=panel['action_tag'], ID=panel['id'].upper(), id=panel['id'].lower(),
                             label=panel['label'], category=panel['category'])
     tname = '%s_rig_ui.py' % panel['id'].lower()

@@ -20,7 +20,7 @@ inside Blender.
 
 Typical flow: "model this concept as a stylized game character" (senior-modeler: intake -> blockout with concept
 overlay -> model passes -> UVs/textures -> QA -> export -> present -> handoff), then "animate it" (senior-animator:
-reads the handoff, asks style and clips -> rig -> clips -> QA -> reel -> export).
+reads the handoff, asks style, engine and clips -> rig -> clips -> QA -> reel -> export).
 
 ### Audio
 | Skill | What it does |

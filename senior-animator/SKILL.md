@@ -1,6 +1,6 @@
 ---
 name: senior-animator
-description: Model-agnostic senior game-animator pipeline in Blender via the Blender MCP server - for ANY skinned character (biped, quadruped, winged, hovering pet, props, any facing axis or bone naming): analyze the skeleton, generate and refine an animator control rig (character-relative CTRL bones, FK/IK, space switches, custom shapes, sidebar panel) without changing the game skeleton, author stylized clips as pose-to-pose keys with baked spring follow-through, collision-aware secondary and limb-driven follow, review with a render camera rig and contact sheets, run automated QA (loop seams, ground contact, self-intersection), review everything in one labelled reel video, and export engine-ready FBX (Better FBX when installed, else Blender's FBX; skeletal mesh first, then one FBX per animation, deform bones only). Picks up characters handed off by the senior-modeler skill. Use when asked to rig, animate, or export character/creature/pet animations from Blender for a game engine.
+description: Model-agnostic senior game-animator pipeline in Blender via the Blender MCP server - for ANY skinned character (biped, quadruped, winged, hovering pet, props, any facing axis or bone naming): analyze the skeleton, generate and refine an animator control rig (character-relative CTRL bones, FK/IK, space switches, custom shapes, sidebar panel) without changing the game skeleton, name the skeleton for the target engine (Unreal 5, Unreal 4, Unity, Godot or Generic), author stylized clips as pose-to-pose keys with baked spring follow-through, collision-aware secondary and limb-driven follow, review with a render camera rig and contact sheets, run automated QA (loop seams, ground contact, self-intersection), review everything in one labelled reel video, and export engine-ready FBX (Better FBX when installed, else Blender's FBX; skeletal mesh first, then one FBX per animation, deform bones only). Picks up characters handed off by the senior-modeler skill. Use when asked to rig, animate, or export character/creature/pet animations from Blender for a game engine.
 ---
 
 # Senior Animator - model-agnostic rig -> animate -> review -> QA -> export
@@ -14,6 +14,7 @@ senior-animator/
   SKILL.md
   scripts/                       generic libraries - work for any skeleton
     inspect_character.py         inspect() dump, analyze() facing/sides/archetype/chains, draft_rig_config(), snapshot()
+    engine_skeletons.py          engine bone lists + name table: rename(), add_helpers(), check(), SIDE_TOKENS
     rig_builder.py               build_rig(CFG): character-relative controls for any facing, FK/IK, spaces, shapes, panel
     anim_framework.py            configure(), Anim, @clip, springs + colliders + follow, world-space targets, hooks, QA
     anim_review_camera.py        setup() (hides other preview rigs), set_view(), contact_sheet(), playblast(),
@@ -51,7 +52,7 @@ original skeleton in the engine. Then:
   file (they must be 0.00 cm / 0.00 deg); export the engine's own idle the same way and compare curves over time;
 - rig with `aligned=True` IK (joint->joint chain + snap children), IK targets on the hand/foot joints, `seg:` shape
   offsets, explicit spring tip vectors, and finger/hand directions from joints, never from bone tails.
-See also `reference/archetypes.md` (engine skeletons).
+See also `reference/archetypes.md` (engine skeletons). Names are already right here: skip `rename()` and use `check()`.
 
 ## 1. Analyze the model (never assume)
 - Characters built by the **senior-modeler** skill (a sibling skill folder) arrive with
@@ -79,8 +80,24 @@ See also `reference/archetypes.md` (engine skeletons).
   "Other" answers or mixes (e.g. "realistic weight, anime hair"): take timing/posing from one guide and secondary from
   the other, and state the split. Then read the chosen guide(s) + `reference/archetypes.md` and record the style in
   `assets/<slug>/notes.md`.
+- **Pick the engine (ask before building the rig; renaming later breaks it).** If the request or the handoff names one,
+  confirm it in one line (plain "Unreal" = Unreal 5). Otherwise ask with `AskUserQuestion` (header "Engine"), offering
+  Unreal 5, Unreal 4, Unity, Godot. "Other" or no engine = `Generic` (the character keeps its own names). Record it in
+  `assets/<slug>/notes.md`.
 
 ## 2. Rig - `assets/<slug>/rig_config.py`
+- **Engine names first** (`scripts/engine_skeletons.py`, loaded like any library as `eng`), skipped for `Generic` and for
+  skeletons that came from the engine (section 0):
+  `eng['rename'](ARM, ENGINE)` -> `analyze(ARM, MESH, eng['SIDE_TOKENS'][ENGINE])` ->
+  `draft_rig_config(ARM, MESH, path, slug, eng['SIDE_TOKENS'][ENGINE], ENGINE)`. Record the returned old -> new names in notes.md.
+  - `rename()` knows senior-modeler names; for any other skeleton pass `aliases={'UpperArm.L': 'L_upperarm', ...}` (keys
+    are your bones, values are the first column of `BONES`). Bones not in the table (hair, tails, props) keep their names.
+  - The rig config's last lines call `add_helpers()` after `build_rig` (Unreal's `ik_*`, `weapon_*`, follow their joints and
+    export as unweighted deform bones) and report `engine_missing`, which must be `[]` for a humanoid.
+  - Only names and helpers are added. Bones the character does not have (UE5 spine_03-05, twist, metacarpal and
+    corrective bones) are not built; say so to the user. A skeleton with fewer bones retargets through the
+    engine (IK Rig, Humanoid Avatar, BoneMap) but does not share the mannequin's skeleton asset.
+  - Unity Humanoid and Godot's profile are biped only: creatures use Unity's Generic rig and quadruped rows are a convention.
 - Start from `draft_rig_config(ARM, MESH, path, slug)` (one control per weighted deform bone, COG over the pelvis,
   IK on ground limbs with solved poles, shapes sized from the skin, collections by role) or the template; then edit:
   names, which chains get IK (biped feet/hands: yes; flyer legs: FK), fingers/toes parented to the deform hand/foot,
@@ -90,8 +107,8 @@ See also `reference/archetypes.md` (engine skeletons).
 - Gate: `REPORT['rest_errors'] == {}`, pole errors ~0; pose a control and see the mesh follow.
 - Disconnected limb segments (gap between lower bone tail and hand/foot head, common on UE skeletons): IK
   `target_pivot='tail:<lower bone>'` + `end_mode='rotation'`, or the hand/foot slides off when the wrist turns.
-- `analyze()` archetype / `draft_rig_config()` names are unreliable for single-letter side tokens (`_l`/`_r`): it called a
-  UE biped "quadruped" and garbled names (`CTRL_CAvicleR_L`). Check the snapshot and write the config by hand if needed.
+- `analyze()` archetype can be wrong on engine skeletons (`ik_*` bones count as ground limbs: a UE biped read as
+  "quadruped"). Check the snapshot; pass `SIDE_TOKENS` so control names stay clean.
 - Root motion: put a non-deform `CTRL_World` above `CTRL_Root` and parent the foot IK targets to it, so feet stay
   planted while the root travels. Include `Root` in every `A.pose` so world-space hand targets compensate.
 
@@ -170,6 +187,15 @@ Always: neutral stance per the art reference, distances in % of height, planted 
 - `verify()` re-imports with Blender's own FBX importer in a temporary scene - never call the Better FBX IMPORTER over
   MCP (it can error or close Blender). Cheap outside check: binary header version (7400 = FBX 2014/2015, 7500 = Better
   FBX `FBX201800`) and no `CTRL_/MCH_/SNAP_/WGT_/GM_/ANIM_` names in the file bytes.
+- Pops (one-frame speed steps): measure the largest frame-to-frame change of each bone's local rotation speed
+  (idles ~0.2 deg/frame, strikes < ~5). Causes found: (1) springs whose simulated tip ran past max_deg and flipped -
+  the tip is now clamped too, but reaching the stop still halts it, so set max_deg ABOVE the natural lag (~ speed x
+  2 x damping / (2 pi freq)); (2) head/jaw springs at full weight on strikes - keep them light (~0.1); (3) giant
+  characters: strike with the neck/head, not the whole column (head speed ~40-50 m/s at 40 m is already violent).
+  `interpolation=` is now applied before the spring bake too (it used to leave spring controls with the old easing).
+- Loops: frame N == frame 0 by design (engines wrap at N). Play them 0..N-1 in Blender or the loop stalls one frame;
+  `build_all()` and the rig panel's Animation menu set that range. A seam of 0 is not enough: also compare the
+  velocity across the wrap with the largest frame-to-frame change inside the clip.
 - Root motion: check leg reach (calf tail vs IK foot target gap) on every frame. Longer travel needs earlier back-foot steps or a hop.
 - IK/FK switches: if ANY clip keys an `IK_*` prop, list every switch in `configure(props={...: default})` - clips that
   do not key it otherwise inherit the last clip's value (a march ran on FK legs and sank 4 cm).
@@ -183,6 +209,7 @@ Always: neutral stance per the art reference, distances in % of height, planted 
 
 ## Deliverable checklist
 - [ ] analyze() + snapshot reviewed; style guide chosen; assumptions confirmed with the user
+- [ ] engine confirmed; bones renamed before the rig; `engine_missing` [] (humanoids)
 - [ ] rig built (rest_errors {}), panel registered
 - [ ] clips built; loops seam 0; events listed
 - [ ] contact sheets + clipping sweep (incl. hair/cloth) reviewed and fixed

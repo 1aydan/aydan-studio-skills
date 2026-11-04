@@ -21,7 +21,7 @@
 
 ## Engine skeletons (UE mannequin and similar)
 - Import with Automatic Bone Orientation OFF, prove the rest + idle round-trip (see SKILL.md section 0).
-- Single-letter side tokens (`_l`/`_r`) confuse `analyze()` / `draft_rig_config()`: check the snapshot and write the config.
+- Pass `SIDE_TOKENS[engine]` from `engine_skeletons.py` to `analyze()` / `draft_rig_config()`; detection alone misreads `_l`/`_r` and Left/Right.
 - Disconnected limb segments: `target_pivot='tail:<lower bone>'` + `end_mode='rotation'`.
 - Engine IK bones (`ik_foot_*`, `ik_hand_*`) are exported but stay at rest unless the project uses them.
 - Hand poses give the WRIST point; offset along the forearm to the joint if the skeleton needs it.

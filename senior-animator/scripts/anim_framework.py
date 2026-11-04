@@ -51,7 +51,8 @@ def other(n):
 
 def configure(armature, meshes=(), base_pose=None, springs=None, action_tag='anim_clip', fps=30,
               settings_bone='CTRL_Root', exclude_prefixes=('CTRL_IK_', 'CTRL_Pole_'), props=None, follow=None,
-              colliders=None, collide=None, floor=None, upper_split=None, interpolation=None):
+              colliders=None, collide=None, floor=None, upper_split=None, interpolation=None, settle=0,
+              floor_only=None):
     """springs: {ctrl: (freq_hz, damping_ratio, weight, max_deg, tip_vector|None[, gravity])}; '_L' entries auto-mirror.
     exclude_prefixes: controls never keyed (pass () for rigs that animate IK targets, e.g. planted biped feet).
     props: {settings_bone custom prop: default} keyed in every clip (IK/FK, space switches); per clip via A.prop().
@@ -67,9 +68,13 @@ def configure(armature, meshes=(), base_pose=None, springs=None, action_tag='ani
     upper_split: dict(root='COG', branch='Spine') for upper-body-only clips (Anim(..., upper_body=True)): branch must
                be a direct child of root; controls not under the branch (deform or control hierarchy) are 'lower'.
     floor:     ground height, or (height, strand_thickness) - spring tips never sink below it (hair/cloth on the
-               floor in deaths, kneels). Default thickness 0.1.
+               floor in deaths, kneels). Default thickness 0.1. floor_only: limit it to these controls (e.g. only
+               the strands that should lie on the ground; others keep their follow-through untouched).
     interpolation: e.g. 'BEZIER' - after each clip is built, EVERY key (authored, eased, baked springs, switch props)
-               is converted to it (project preference); None keeps the per-key easing."""
+               is converted to it (project preference); None keeps the per-key easing.
+    settle:    non-looping clips: the baked spring/follow offsets ease out over the last `settle` frames so the clip
+               ends on its first frame's spring offset (heavy, slow springs are otherwise still swinging at the end).
+               Per clip: Anim.settle. 0 = off."""
     arm = bpy.data.objects[armature]
     bones = arm.data.bones
     if settings_bone not in bones:
@@ -115,7 +120,8 @@ def configure(armature, meshes=(), base_pose=None, springs=None, action_tag='ani
               COLLIDE={full(k): list(v) for k, v in (collide or {}).items()},
               UPPER=(None if not upper_split else dict(root=full(upper_split['root']), branch=full(upper_split['branch']))),
               FLOOR=(None if floor is None else (tuple(floor) if isinstance(floor, (tuple, list)) else (floor, 0.1))),
-              INTERP=interpolation)
+              INTERP=interpolation, SETTLE=settle,
+              FLOOR_ONLY=None if floor_only is None else {full(c) for c in floor_only})
     E = expand(base_pose or {})
     FW['BASE'] = {k: v for k, v in E.items() if k[1] != 'world'}
     FW['BASE'] = resolve_world(E, lambda c, ch: FW['BASE'].get((c, ch), DEFAULT[ch]))
@@ -229,6 +235,8 @@ class Anim:
         self._poses = []
         self.props = {}       # settings-bone custom prop -> {frame: (value, ip)}
         self.hooks = []       # fn(action, anim) run after the bake with the action assigned (world-space fixes)
+        self.settle = None    # frames to ease springs out at the end (non-loop); None = configure(settle=)
+        self.floor = None     # spring floor for this clip: None = configure(floor=), False = off (e.g. sinking), or (z, thickness)
 
     def prop(self, name, f, val, ip='C'):
         """Key a settings-bone custom prop (IK/FK blend, space switch). Default interpolation: constant."""
@@ -382,6 +390,9 @@ def write_keys(fc, d, cyclic, rot):
         fc.modifiers.remove(m)
     if cyclic and len(d) > 1:
         fc.modifiers.new('CYCLES')
+    # FAST inserts leave flat 1-frame handles until an update; recalc now (after the Cycles modifier, so loops get
+    # cycle-aware handles) so the spring bake samples the final curve shape.
+    fc.update()
     fc.update()
 
 
@@ -444,6 +455,16 @@ def _calibrate_colliders(spr):
             u, cp, dist = _strand_contact(piv, tip, V(a), V(b))
             out[(c, cn)] = rad if dist >= rad else max(0.01, dist * 0.92)
     return out
+
+
+SOFT_KNEE = 0.7      # spring clamp: unchanged below this fraction of max_deg, then eases into the limit
+
+
+def _soft_limit(a, lim):
+    """Smooth spring clamp (C1): identity up to SOFT_KNEE*lim, then tanh into lim. A hard clamp kinks the motion the
+    frame the lag reaches the limit (a visible pop on fast moves)."""
+    k = SOFT_KNEE * lim
+    return a if a <= k else k + (lim - k) * math.tanh((a - k) / (lim - k))
 
 
 def bake_springs(A, fcs, act=None, slot=None):
@@ -583,7 +604,9 @@ def bake_springs(A, fcs, act=None, slot=None):
                         hit = True
                         if FW.get('DEBUG_COLL') is not None:
                             FW['DEBUG_COLL'].setdefault((A.name, c, cn), []).append((f, round(dist, 3), round(rad, 3), round(u, 2)))
-                fl_ = FW.get('FLOOR')
+                fl_ = FW.get('FLOOR') if A.floor is None else (A.floor or None)
+                if FW.get('FLOOR_ONLY') is not None and c not in FW['FLOOR_ONLY']:
+                    fl_ = None
                 if fl_ is not None and st[0].z < fl_[0] + fl_[1]:
                     st[0].z = fl_[0] + fl_[1]                        # floor: tips rest on the ground (+ strand thickness)
                     if st[1].z < 0:
@@ -592,21 +615,45 @@ def bake_springs(A, fcs, act=None, slot=None):
                 lp = Wa.inverted_safe() @ st[0]
                 if lp.length > 1e-6 and d.length > 1e-6:
                     oq = d.rotation_difference(lp)
+                    if FW.get('DEBUG_SPRING') is not None and c in FW['DEBUG_SPRING'] and i >= rec_from:
+                        FW['DEBUG_SPRING'][c].append((f, round(math.degrees(oq.angle), 2), tuple(round(x, 2) for x in oq.axis),
+                                                      tuple(round(x, 2) for x in (tgt - st[0]))))
                     hb = contact[c] = min(1.0, contact.get(c, 0.0) + 0.5) if hit else max(0.0, contact.get(c, 0.0) - 0.2)
                     lim, w_ = D(mx + (100 - mx) * hb), wgt + (1 - wgt) * hb  # colliders may push past the style clamp
                     if oq.angle > lim:
+                        # the limit is a stop for the simulated tip too: left unclamped, the tip ran far past it on fast
+                        # moves, the output sat pinned at +lim and flipped to -lim within a frame when the motion
+                        # reversed (a pop cascading down the chain). Reaching the stop still halts the tip, so set
+                        # max_deg above the natural lag (~ speed * 2 * damping / (2 pi freq)), not at it.
+                        stop = Wa @ ((Quaternion(oq.axis, lim) @ d.normalized()) * lp.length)
+                        nrm = st[0] - stop
+                        st[0] = stop
+                        if nrm.length > 1e-9:
+                            nrm.normalize()
+                            vn = st[1].dot(nrm)
+                            if vn > 0:
+                                st[1] -= nrm * vn                  # keep the slide along the stop, drop the push past it
                         oq = Quaternion(oq.axis, lim)
+                    if oq.angle > SOFT_KNEE * lim:
+                        oq = Quaternion(oq.axis, _soft_limit(oq.angle, lim))
                     qf = q @ Quaternion().slerp(oq, w_)
                 Wa = Wp @ off @ _trs(l, qf, s)
                 if i >= rec_from:
-                    out[c].append((f, qf, e))
+                    out[c].append((f, qf, e, q))
             elif c in FOLLOW and i >= rec_from:
-                out[c].append((f, q, e))
+                out[c].append((f, q, e, q))
             W[c] = Wa
+    settle = FW.get('SETTLE', 0) if A.settle is None else A.settle
     for c in sims:
         frames, cols = [], ([], [], [])
         prev = None
-        for f, qf, e in out[c]:
+        off0 = None
+        for f, qf, e, qa in out[c]:
+            if off0 is None:                                     # the spring's resting offset at the first frame
+                off0 = qa.inverted() @ qf
+            if settle and not A.loop and f > n - settle:          # ease the follow-through back to that offset, so
+                t = min(1.0, (f - (n - settle)) / settle)          # a clip ending on its first pose ends on frame 0
+                qf = qf.slerp(qa @ off0, t * t * (3 - 2 * t))
             eu = qf.to_euler('XYZ', prev if prev is not None else e)
             prev = eu
             frames.append(float(f))
@@ -683,6 +730,13 @@ def build(A):
         fcs[(ctrl, chan, a)] = fc
     if getattr(A, 'upper_body', False) and FW.get('UPPER'):
         apply_upper_body(A, fcs)
+    if FW.get('INTERP'):
+        # convert BEFORE the bake too: spring controls are baked per frame from these curves, so converting only
+        # afterwards left them with the original easing (e.g. a quad ease-in that stops dead at the key)
+        for fc in fcs.values():
+            for kp in fc.keyframe_points:
+                kp.interpolation = FW['INTERP']
+            fc.update()
     bake_springs(A, fcs, act, slot)
     for name in set(FW.get('PROPS', {})) | set(A.props):       # settings props: constant default unless keyed
         d = A.props.get(name) or {0: (FW['PROPS'].get(name, 0.0), 'C')}
@@ -772,7 +826,9 @@ def build_all(only=None, default='Idle'):
         ad.action_slot = first.slots[0]
         sc = bpy.context.scene
         sc.render.fps = FW['FPS']
-        sc.frame_start, sc.frame_end = int(first.frame_range[0]), int(first.frame_range[1])
+        # loops: play 0..N-1 (frame N == frame 0, playing both stalls one frame per loop); the action keeps 0..N
+        loop = bool(first.get('loop')) or first.use_cyclic
+        sc.frame_start, sc.frame_end = int(first.frame_range[0]), int(first.frame_range[1]) - (1 if loop else 0)
         sc.frame_set(0)
     return built
 

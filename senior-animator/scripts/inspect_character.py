@@ -64,7 +64,7 @@ def _group_stats(me, weight_min=0.3):
 
 # ---------------------------------------------------------------- analysis
 def _tokens(name):
-    n = re.sub(r'([a-z])([A-Z])', r'_', name)
+    n = re.sub(r'([a-z])([A-Z])', r'\1_\2', name)
     return [t for t in re.split(r'[^a-zA-Z]+', n.lower()) if t]
 
 
@@ -97,8 +97,9 @@ def _token_diff(a, b):
     return a[i:len(a) - j], b[i:len(b) - j]
 
 
-def analyze(armature, mesh):
-    """Model-agnostic read of the skeleton: facing, character-left/right name tokens, height, archetype, chains."""
+def analyze(armature, mesh, side_tokens=None):
+    """Model-agnostic read of the skeleton: facing, character-left/right name tokens, height, archetype, chains.
+    side_tokens: override the detected tokens when they are known (engine_skeletons.SIDE_TOKENS)."""
     arm = bpy.data.objects[armature]
     me = bpy.data.objects[mesh]
     bones = [b for b in arm.data.bones if b.use_deform and not b.name.startswith(('CTRL_', 'MCH_', 'SNAP_'))]
@@ -144,7 +145,7 @@ def analyze(armature, mesh):
             if m and b.head_local.dot(left) > tol:
                 pairs.append((b, m))
     tokens = Counter(_token_diff(a.name, b.name) for a, b in pairs)
-    side_tokens = tokens.most_common(1)[0][0] if tokens else ('L_', 'R_')
+    side_tokens = side_tokens or (tokens.most_common(1)[0][0] if tokens else ('L_', 'R_'))
 
     # chains: children lists and ground-reaching limbs
     kids = {b.name: [c for c in b.children if c in bones] for b in bones}
@@ -205,11 +206,11 @@ def _clean(name, tokens):
     return 'CTRL_' + base + ('_' + side if side else '')
 
 
-def draft_rig_config(armature, mesh, out_path, slug='character'):
+def draft_rig_config(armature, mesh, out_path, slug='character', side_tokens=None, engine='Generic'):
     """Write a first-pass rig_config.py for ANY skeleton: one world-aligned (character-relative) FK control per weighted
     deform bone, COG over the pelvis, IK on ground-reaching limbs, shapes sized from the skin, collections by role.
     Review and edit it (names, shapes, which chains get IK, spaces for props) before building."""
-    A = analyze(armature, mesh)
+    A = analyze(armature, mesh, side_tokens)
     arm = bpy.data.objects[armature]
     me = bpy.data.objects[mesh]
     bones = [b for b in arm.data.bones if b.use_deform and not b.name.startswith(('CTRL_', 'MCH_', 'SNAP_'))]
@@ -329,6 +330,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))  # this character's folder: as
 SKILL = os.path.dirname(os.path.dirname(HERE))
 lib = {'__file__': os.path.join(SKILL, 'scripts', 'rig_builder.py')}
 exec(open(lib['__file__'], encoding='utf-8').read(), lib)
+ENGINE = %(engine)r
+eng = {'__file__': os.path.join(SKILL, 'scripts', 'engine_skeletons.py')}
+exec(open(eng['__file__'], encoding='utf-8').read(), eng)
 
 CONTROLS = [
 %(controls)s
@@ -352,8 +356,10 @@ CFG = dict(
 )
 
 REPORT = lib['build_rig'](CFG)
+REPORT['engine_helpers'] = eng['add_helpers'](CFG['armature'], ENGINE)   # build_rig clears their constraints
+REPORT['engine_missing'] = eng['check'](CFG['armature'], ENGINE)['missing']
 print('rig report', REPORT)
-''' % dict(slug=slug, path=out_path, facing=A['facing'], conf=A['facing_confidence'], arch=A['archetype'], h=h,
+''' % dict(slug=slug, engine=engine, path=out_path, facing=A['facing'], conf=A['facing_confidence'], arch=A['archetype'], h=h,
            tok=tuple(tokens), spr=A['spring_candidates'], props=A['props'], controls='\n'.join(lines),
            ik='\n'.join(ik_lines), arm=armature, pid=re.sub(r'\W', '', slug).upper()[:16] or 'RIG',
            plabel=slug.replace('_', ' ').title() + ' Rig', tag=re.sub(r'\W', '', slug).lower() + '_anim',

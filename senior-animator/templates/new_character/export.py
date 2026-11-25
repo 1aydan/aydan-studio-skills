@@ -12,14 +12,14 @@ CHAR = 'TODOCharacter'
 FILES = lib['export'](
     armature='TODO_armature_object',
     meshes=['TODO_mesh_object'],
-    char=CHAR,                                               # -> SK_<CHAR>.fbx, A_<CHAR>_<Clip>.fbx
+    char=CHAR,                                               # -> SK_<CHAR>.fbx; clips export as <Clip>.fbx
     out_dir=os.path.join(HERE, 'export'),
     action_tag='todo_anim',
     only=globals().get('ONLY'),
     skip_mesh=globals().get('SKIP_MESH', False),
     # opts=dict(my_fbx_version='FBX201400'),                 # exporter overrides if the project needs them
 )
-REPORT = lib['verify']([f for f in FILES if os.path.basename(f).startswith('SK_') or f.endswith('_Idle.fbx')],
+REPORT = lib['verify']([f for f in FILES if os.path.basename(f).startswith('SK_') or os.path.basename(f) == 'Idle.fbx'],
                        probe_bone='TODO_body_bone', probe_frames=(0,))
 REPORT['written'] = [os.path.basename(f) for f in FILES]
 print(REPORT)

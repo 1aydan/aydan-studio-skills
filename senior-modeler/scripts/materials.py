@@ -198,3 +198,45 @@ def from_concept(asset, regions, names, style='stylized', size=1.0, recipes=None
         reg = regions[key] if isinstance(key, int) else next(r for r in regions if r['hex'] == key)
         spec[name] = (reg['hex'], (recipes or {}).get(name))
     return palette(asset, spec, style, size)
+
+
+def decal(mat, mask, x0, x1, z0, z1, colour, back_only=False):
+    """Paint a mask image into Base Color, projected front-on in object space (metres; x1 < x0 for a view from behind).
+    Upstream of the Principled, so it bakes like any recipe. For emblems and heraldry: geometry fills enclosed curves and
+    stretches on cloth. back_only keeps the paint off the inside of a cape. Call after palette(), which rebuilds nodes."""
+    nt = mat.node_tree
+    bs = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
+    new = nt.nodes.new
+
+    def math_node(op, a, b):
+        n = new('ShaderNodeMath')
+        n.operation = op
+        for sock, val in zip(n.inputs, (a, b)):
+            if isinstance(val, (int, float)):
+                sock.default_value = val
+            else:
+                nt.links.new(val, sock)
+        return n.outputs[0]
+    tc, sep, comb, tex = new('ShaderNodeTexCoord'), new('ShaderNodeSeparateXYZ'), new('ShaderNodeCombineXYZ'), new('ShaderNodeTexImage')
+    nt.links.new(tc.outputs['Object'], sep.inputs[0])
+    nt.links.new(math_node('DIVIDE', math_node('SUBTRACT', sep.outputs['X'], x0), x1 - x0), comb.inputs['X'])
+    nt.links.new(math_node('DIVIDE', math_node('SUBTRACT', sep.outputs['Z'], z0), z1 - z0), comb.inputs['Y'])
+    tex.image = bpy.data.images.load(mask, check_existing=True)
+    tex.image.colorspace_settings.name = 'Non-Color'
+    tex.extension = 'CLIP'
+    nt.links.new(comb.outputs[0], tex.inputs['Vector'])
+    fac = tex.outputs['Color']
+    if back_only:
+        geo, nsep = new('ShaderNodeNewGeometry'), new('ShaderNodeSeparateXYZ')
+        nt.links.new(geo.outputs['Normal'], nsep.inputs[0])
+        fac = math_node('MULTIPLY', fac, math_node('GREATER_THAN', nsep.outputs['Y'], 0.0))
+    mix = new('ShaderNodeMix')
+    mix.data_type = 'RGBA'
+    sock = bs.inputs['Base Color']
+    if sock.links:
+        nt.links.new(sock.links[0].from_socket, mix.inputs[6])
+    else:
+        mix.inputs[6].default_value = sock.default_value
+    mix.inputs[7].default_value = lin(colour)
+    nt.links.new(fac, mix.inputs[0])
+    nt.links.new(mix.outputs[2], sock)

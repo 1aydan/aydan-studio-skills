@@ -1,0 +1,49 @@
+# The team - what each skill takes, delivers, and where files land
+
+Sibling skills sit next to `senior-producer/` (same skills folder). Check `../*/SKILL.md` for what is installed; a
+skill that is missing cannot be routed to - say so and offer the closest alternative (e.g. a service mesh instead of
+the modeler). Each skill keeps one folder per asset in its own `assets/<slug>/`; use the **same slug** across skills
+for one production item so files are easy to find.
+
+## senior-game-designer (docs + Python, no Blender)
+- **Takes:** the idea or feature, genre/references, platform, audience, scope, existing docs or project.
+- **Delivers:** `senior-game-designer/assets/<slug>/design.md` - fantasy/pillars/loops, feature specs (rules,
+  states, timings, feedback, edge cases), tuning table checked with `tuning.py`, and **build lists**: assets
+  (-> modeler), clips + events (-> animator), sounds (-> sound designer), spec (-> gameplay engineer).
+- **Gate:** the user agrees the spec before art and code start; later, playtest feedback comes back here.
+
+## senior-modeler (Blender + MCP)
+- **Takes:** style, textures (baked PBR / palette / none), asset type, target engine, real size, character pose
+  (T/A), concept images, or an existing model to fix (incl. a Tripo/Meshy import).
+- **Delivers:** `senior-modeler/assets/<slug>/` - `renders/r##/` revision sheets, `textures/`, `export/SM_<Name>.fbx`
+  (or glb), `renders/present/` team pack, `<Name>.blend`, notes.md.
+- **Hands off:** characters -> `senior-animator/assets/<slug>/handoff_from_modeler.md` (skeleton + skin + notes).
+- **Gate:** r01 blockout with concept overlay before detailing.
+
+## senior-animator (Blender + MCP)
+- **Takes:** the modeler handoff (or any skinned character), animation style, engine (skeleton naming), clip list,
+  root motion vs in place, events.
+- **Delivers:** `senior-animator/assets/<slug>/export/` - `SK_<Char>.fbx` + one FBX per clip, `renders/` contact
+  sheets and the reel `<Char>_reel.mp4`, notes.md with the clip table and **events** (`Hit`, `Fire`, `Cast`,
+  footsteps...).
+- **Gate:** the reel.
+
+## senior-sound-designer (Python + ffmpeg + Stable Audio 3, no Blender)
+- **Takes:** the list of sounds (often the animator's events + UI/ambience), style, length, variations, format.
+- **Delivers:** `senior-sound-designer/assets/<slug>/export/` named WAVs (`SFX_<Name>_01.wav`), `review/audition.html`.
+- **Gate:** the user listens on the audition page. Can run in parallel with art from day one.
+
+## senior-gameplay-engineer (engine project, no Blender)
+- **Takes:** the engine project path, the feature, and the art/audio it hooks up (FBX paths, clip + event names,
+  WAV names).
+- **Delivers:** code in the project, editor setup steps, tuning values, playtest steps; optional headless compile.
+- **Gate:** the user playtests.
+
+## Handoff consistency (check before integration)
+| Item | Rule |
+|---|---|
+| Names | SM_ static, SK_ skeletal, A_/clip FBX per animation, T_ textures, SFX_ sounds |
+| Scale | metres, real size from the brief; service imports get rescaled by the modeler |
+| Facing | modeler builds facing -Y; engine axes set at export |
+| Skeleton | animator names bones for the target engine (UE5/UE4/Unity/Godot/Generic) |
+| Events | one event list shared by clips, sound names and gameplay code (the designer's spec names them) |

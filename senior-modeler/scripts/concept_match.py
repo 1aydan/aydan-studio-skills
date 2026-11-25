@@ -9,6 +9,9 @@
 #   cm['find_color'](IMG, '#D4A03A', blobs=True)   where a colour sits: bbox + blobs (buttons, eyes, stripes)
 #   cm['place_reference'](IMG, 'front', height_m=1.8)   image empty behind the model in the viewport
 #   cm['compare'](silhouette_png, IMG, out_png)          IoU + per-band width error + concept|model|overlay sheet
+#   cm['cutout'](IMG, OUT, crop)             alpha cut-out for dark-on-dark concepts and turnaround views
+#   cm['crop_zoom'](IMG, crop, OUT)          enlarged crop to read shapes off
+#   cm['channel_mask'](IMG, crop, OUT)       emblem mask for materials.decal
 #
 # Units: every measurement is in SUBJECT HEIGHTS (1.0 = top of subject - bottom of subject). x is relative to the
 # subject's centre column (+x = image right), z is up from the subject's lowest pixel. Multiply by the brief's real
@@ -272,6 +275,40 @@ def find_color(path, hex_color, tol=0.12, crop=None, threshold=0.1, blobs=False,
 
 # ---------------------------------------------------------------- viewport reference
 VIEW_ROT = {'front': (90, 0, 0), 'back': (90, 0, 180), 'left': (90, 0, 90), 'right': (90, 0, -90), 'top': (0, 0, 0)}
+
+
+def cutout(path, out, crop=None, threshold=0.06):
+    """Write an alpha cut-out of the subject (biggest connected piece). For dark subjects on dark backgrounds, where the
+    default threshold fragments the mask, and for pulling one view out of a turnaround sheet. Use out as the brief concept."""
+    a = load(path, crop).copy()
+    m = subject_mask(a, threshold)
+    lab = _labels(m)
+    lab = lab[0] if isinstance(lab, tuple) else lab
+    ids, cnt = np.unique(lab[lab > 0], return_counts=True)
+    a[..., 3] = (lab == ids[cnt.argmax()]).astype(np.float32)
+    _io['write'](out, a)
+    return out
+
+
+def crop_zoom(path, crop, out, zoom=3):
+    """Save an enlarged crop to study. Read parts off these (plate_kit.traced) instead of the whole concept."""
+    a = load(path, crop).copy()
+    a[..., 3] = 1
+    h, w = a.shape[:2]
+    _io['write'](out, _io['resize'](a, w * zoom, h * zoom))
+    return out
+
+
+def channel_mask(path, crop, out, channel=1, lo=0.38, hi=0.52, zoom=4):
+    """Soft 0-1 mask from one colour channel of a crop, enlarged and edge-sharpened. For emblem decals (materials.decal):
+    green separates gold or tan paint from red armour and cloth."""
+    a = load(path, crop)
+    v = np.clip((a[..., channel] - lo) / (hi - lo), 0, 1).astype(np.float32)
+    h, w = v.shape
+    v = _io['resize'](np.dstack([v, v, v, np.ones_like(v)]), w * zoom, h * zoom)[..., 0]
+    v = np.clip((v - 0.35) / 0.3, 0, 1)
+    _io['write'](out, np.dstack([v, v, v, np.ones_like(v)]))
+    return out
 
 
 def place_reference(path, view='front', height_m=1.0, ground=0.0, crop=None, threshold=0.1, opacity=0.4,

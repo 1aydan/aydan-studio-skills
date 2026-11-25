@@ -174,17 +174,21 @@ def _has_normal_detail(mats):
 
 def bake(objs, asset, out_dir, res=2048, maps=('BaseColor', 'Roughness', 'Metallic', 'Normal', 'AO'), high=None,
          cage=0.02, margin_px=16, ao_samples=64, ao_in_albedo=0.0, pack_orm=True, emissive='auto', device=None,
-         emit_samples='auto'):
+         emit_samples='auto', color_from=None):
     """Bake the texture set. objs must share one non-overlapping UV atlas (uv_tools.unwrap). high: names of high-poly
     objects for Normal/AO (selected-to-active, cage extrusion in metres). ao_in_albedo 0..0.6 multiplies AO into the
     base colour (hand-painted look; keep 0 for realistic). emit_samples: Cycles samples for the colour/roughness/
     metallic maps - 'auto' = 32 when a material uses ray-traced nodes (Bevel edge masks, AO: one sample bakes them as
-    speckle that averages to flat bars at a distance), else 1. Returns {map: path} + notes."""
+    speckle that averages to flat bars at a distance), else 1. color_from: source objects to transfer colour, roughness
+    and metallic from (selected-to-active), for a game mesh with no materials of its own (soft_bake.py).
+    Returns {map: path} + notes."""
     objs = [o for o in _objs(objs) if o.type == 'MESH']
     missing = [o.name for o in objs if not o.data.uv_layers]
     if missing:
         raise ValueError('unwrap first: %s' % missing)
     mats = _mats(objs)
+    src = _objs(color_from) if color_from else []
+    src_mats = _mats(src) if src else mats
     sc = bpy.context.scene
     keep = (sc.render.engine, sc.cycles.samples, sc.render.bake.margin, sc.render.bake.margin_type,
             sc.render.bake.use_selected_to_active, sc.render.bake.cage_extrusion, getattr(sc.cycles, 'device', None))
@@ -194,7 +198,7 @@ def bake(objs, asset, out_dir, res=2048, maps=('BaseColor', 'Roughness', 'Metall
                        tuple(_principled(m).inputs['Emission Color'].default_value)[:3] != (0, 0, 0)) for m in mats)
     todo = list(maps) + (['Emissive'] if emissive and 'Emissive' not in maps else [])
     if emit_samples == 'auto':
-        traced = any(n.type in ('BEVEL', 'AMBIENT_OCCLUSION') for m in mats if m.node_tree for n in m.node_tree.nodes)
+        traced = any(n.type in ('BEVEL', 'AMBIENT_OCCLUSION') for m in src_mats if m.node_tree for n in m.node_tree.nodes)
         emit_samples = 32 if traced else 1
     rep, notes = {}, []
     hi = [bpy.data.objects[h] if isinstance(h, str) else h for h in (high or [])]
@@ -213,7 +217,9 @@ def bake(objs, asset, out_dir, res=2048, maps=('BaseColor', 'Roughness', 'Metall
             targets = _target_nodes(mats, img)
             undo = []
             try:
-                s2a = bool(hi) and mp in ('Normal', 'AO')
+                from_src = bool(src) and mp in SOCKET
+                s2a = from_src or (bool(hi) and mp in ('Normal', 'AO'))
+                sources = src if from_src else hi
                 sc.render.bake.use_selected_to_active = s2a
                 sc.render.bake.cage_extrusion = cage
                 sc.render.bake.normal_space = 'TANGENT'
@@ -222,11 +228,11 @@ def bake(objs, asset, out_dir, res=2048, maps=('BaseColor', 'Roughness', 'Metall
                     raise ValueError('map ' + mp)
                 sc.cycles.samples = ao_samples if mp == 'AO' else (1 if mp == 'Normal' else emit_samples)
                 if mp in SOCKET:
-                    undo = _route_socket(mats, SOCKET[mp])
+                    undo = _route_socket(src_mats, SOCKET[mp])
                 # selected-to-active writes only into the active object: one pass per low-poly object
                 for i, batch in enumerate([[o] for o in objs] if s2a else [objs]):
                     sc.render.bake.use_clear = i == 0
-                    with _Selected(hi + batch if s2a else batch):
+                    with _Selected(sources + batch if s2a else batch):
                         bpy.ops.object.bake(type=kind)
             finally:
                 _unroute(undo)

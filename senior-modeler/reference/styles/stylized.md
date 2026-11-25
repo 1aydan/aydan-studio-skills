@@ -15,6 +15,13 @@ Triggers: "stylized", "game-y", "Fortnite / Overwatch / League / Sea of Thieves 
 - Overlapping plates, chunky rims, exaggerated wear chips cut into the silhouette (not painted only).
 - Keep the asset centred and grounded: wide stance, weight at the bottom unless it is meant to look top-heavy.
 
+## Soft forms, detail in the textures (from studying a reference model)
+- A rich-looking stylized character can be about 10k quads. Its richness comes from the bake, not the mesh.
+- Geometry carries big soft forms and the silhouette only. Small scales, emblems and edge trim belong in the textures or decals.
+- Use large, even, smooth-shaded faces with a few firm creases. Dense hard plates and bevels look boxy however good the silhouette is.
+- Armour can be raised relief on the body where it only needs to read. Make it separate only where it must slide or lift.
+- Use reference models to measure proportions, density and technique. Never copy their meshes.
+
 ## Topology and budgets (game)
 - Mid-poly: bevels in geometry + weighted normals, no high-poly bake needed for most props.
 - Cylinders 12-32 sides by size (kit picks); fewer on small parts, more where the silhouette curves.

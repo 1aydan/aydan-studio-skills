@@ -8,6 +8,18 @@ straight into `~/.claude/skills/` (all projects) or `<project>/.claude/skills/` 
 
 ## Skills by product
 
+### Production and design
+| Skill | What it does |
+|---|---|
+| [senior-game-designer](senior-game-designer/) | Game designer: concepts and one-pagers (fantasy, pillars, loops), feature and system specs (rules, states, timings, feedback, edge cases), combat, enemies and bosses, progression, economy, levels, UI flow, design reviews, playtest plans. Checks the numbers with `tuning.py` (progression curves, DPS / hits-to-kill / time-to-kill, economy pacing) and ends with build lists for the modeler, animator, sound designer and gameplay engineer. |
+| [senior-producer](senior-producer/) | The one you talk to for anything bigger than one discipline: asks the intake once, writes a short production plan (`production.md` task board), routes each task to the right skill, carries handoffs, shows you each skill's review (revision sheets, reel, audition page) at the right moment, and integrates the result. Also runs Tripo3D / Meshy text- and image-to-3D (plus retexture, remesh, rig, animate) with a credit estimate and your OK before anything is spent, then routes the download through the modeler for cleanup. |
+
+Requirements: Python 3 (stdlib only). Optional for the producer: a Tripo3D and/or Meshy API key in `TRIPO_API_KEY` / `MESHY_API_KEY`
+or `senior-producer/local.json` (`{"tripo_api_key": "...", "meshy_api_key": "..."}`, git-ignored).
+
+Typical flow: "make a playable dragon knight boss for my Unreal project, with sounds" (senior-producer: intake ->
+designer boss spec + tuning + build lists -> plan -> modeler r01 review -> model -> animator reel -> sound audition -> gameplay hookup -> delivery summary).
+
 ### Blender
 | Skill | What it does |
 |---|---|
@@ -55,6 +67,25 @@ changed, editor setup, tuning values and playtest steps).
 For the Blender skills, open Blender with the MCP add-on connected; the sound designer only needs its runtime
 installed. Then start a conversation with your agent. You don't need to know the skill names: describe the job and
 the matching skill kicks in. It asks its intake questions before building anything.
+
+**Run a whole production (senior-producer)**
+```
+Be my producer. I want a stylized goblin enemy for F:\Games\MyGame (Unreal):
+modeled from goblin_front.png, idle/run/attack/death, a few grunts and an
+attack swoosh, and hooked up so it chases and hits the player. Use Meshy for
+three background crates while the goblin is being built.
+```
+It asks only what is open, shows the plan, prices the Meshy job and waits for your OK, then runs each skill and
+stops at each review.
+
+**Design a feature (senior-game-designer)**
+```
+Design a three-phase boss fight for my stylized action game (PC + pad, core
+audience). The boss is a dragon knight. Give me the phases, moveset with
+telegraph timings, a tuning table, and the clips and sounds we'll need.
+```
+It asks only what is open, writes the spec in `design.md`, checks time-to-kill with `tuning.py`, and ends with
+build lists the producer can route.
 
 **Model from concept art (senior-modeler)**
 ```

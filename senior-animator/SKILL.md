@@ -23,7 +23,7 @@ senior-animator/
   templates/new_character/       rig_config.py / clips.py / export.py / reel.py starters (or draft_rig_config for the rig)
   assets/<slug>/                 one folder per character = ALL of its working files (git-ignored): rig_config.py,
                                  clips.py, export.py, reel.py, notes.md (+ handoff_from_modeler.md), renders/
-                                 (contact sheets, playblasts, reel), export/ (SK_/A_ FBX) and the working .blend
+                                 (contact sheets, playblasts, reel), export/ (SK_<Char>.fbx + <Clip>.fbx) and the working .blend
   reference/styles/              genre guides - timing, posing, secondary ranges, pitfalls per style:
     stylized.md                  stylized game action (hero shooter / MOBA / ARPG) - the default
     realistic.md                 grounded / mocap-adjacent / souls-like
@@ -165,7 +165,7 @@ Close-up the hands for grips; render stacked sheets of all clips; delete any tes
   through the torso is not. A user-spotted clip means: sweep everything, fix the root cause.
 
 ## 6. Export - `fbx_export.py` (Better FBX if enabled, else Blender FBX)
-`SK_<Char>.fbx` (mesh + armature, rest, no animation), then `A_<Char>_<Clip>.fbx` per tagged action (armature only,
+`SK_<Char>.fbx` (mesh + armature, rest, no animation), then `<Clip>.fbx` per tagged action, named exactly like the action (armature only,
 sampled, timeline = action range). Deform bones only, selection only, cm. Per-character options (e.g. an FBX version
 the project needs) go in that character's `export.py` `opts`, not in the library. `verify()` re-imports: bone count,
 no CTRL/MCH/SNAP leaks, range, probe bone values; check the file header version if one was requested. Files go to

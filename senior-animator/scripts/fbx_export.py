@@ -46,7 +46,7 @@ def _rest(arm):
 
 
 def export(armature, meshes, char, out_dir, action_tag=None, actions=None, only=None, skip_mesh=False,
-           mesh_name='SK_{char}.fbx', anim_name='A_{char}_{action}.fbx', opts=None, exporter='auto'):
+           mesh_name='SK_{char}.fbx', anim_name='{action}.fbx', opts=None, exporter='auto'):
     """action_tag: export actions carrying this custom prop (set by anim_framework). actions: explicit list instead.
     exporter: 'auto' (Better FBX if enabled, else Blender FBX) | 'better' | 'builtin'. opts override the chosen
     exporter's options. Returns the list of written files (EXPORTER global = the exporter used)."""

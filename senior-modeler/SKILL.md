@@ -15,6 +15,8 @@ senior-modeler/
   scripts/                      generic libraries - work for any asset
     inspect_model.py            inspect() scene dump, analyze() existing model, snapshot()
     concept_match.py            measure/profile/band/runs/color_regions/find_color from a concept, place_reference(), compare() IoU
+    soft_bake.py                fuse() parts to one soft surface, retopo() even-quad game mesh, game_copy() for capes
+    plate_kit.py                curved armour on top of model_kit: traced(), walls, shell() splined + domed plates, leaf, scale, sweep
     model_kit.py                begin(), box/cylinder/sphere/lathe/extrude/torus/tube, mirror_copy, bevel/mirror/boolean...,
                                 group()/pose_group() rigid poses, collision()
     materials.py                style recipes (flat, stylized, pbr, toon, glow, glass), palette(), from_concept()
@@ -105,6 +107,11 @@ them. Renders hide everything else in the scene and restore the scene's render s
   detailing (cheapest moment to change shape).
 
 ## 5. Model - `build.py` passes (secondary, then tertiary forms)
+- Layered armour, scales, feathers: use `plate_kit.py`, not bevelled `extrude()`. `crop_zoom` each region of the concept first, then read
+  outlines off the crop with `traced()` into `shell()`. Flat plates with bevels look boxy however good the silhouette is.
+  Stack layers low to high: base plate `crown=0`, details on top with a higher `raised`, thin rims `crown` near 0.
+  Keep side plates narrower than the front ones, and set `wall_mat`, or their ends read as straps from the front.
+- Emblems and heraldry: `concept_match.channel_mask()` + `materials.decal()`, never geometry (fills enclosed curves, stretches on cloth).
 - Kit: `box(top_scale=)`, `cylinder(r_top=)`, `lathe(profile)` (turned shapes from `concept_match.profile`),
   `extrude(outline)` (flat-cut shapes), `torus`, `tube(pts, r, taper=)` (cords, handles, horns), `sphere(scale=)`,
   `mirror_copy` (left/right parts), `duplicate(linked=True)` (buttons, bolts), `boolean(cutter)`, `subsurf`,
@@ -119,7 +126,15 @@ them. Renders hide everything else in the scene and restore the scene's render s
 - Materials: `materials.palette(...)` / `from_concept(...)` with the style recipe. Textures:
   `pbr` -> `texture_bake.bake()` (Cycles, emission-routed sockets so no lighting is baked) -> `swap(..., 'baked')`;
   `palette` -> `palette_texture()`; `none` -> flat materials, UVs still packed.
+  Style rule: keep geometry for big forms and silhouette, and put small detail in the bake (`styles/stylized.md`).
 - Re-running `build.py` brings back live modifiers and source materials; re-run `surface.py` after it.
+
+### Soft game mesh - `soft.py` (optional, replaces `surface.py`)
+For organic armour and creatures that must look sculpted rather than assembled. Build the detail in hard parts as usual, then
+`soft.py` fuses them into one soft surface, makes an even all-quad game mesh, and bakes colour, normal and AO back from the
+hard parts. Set `SEPARATE=('Cape',)` for anything that moves on its own, `FACES` for quads on the body. Trade-offs: the silhouette
+softens (expect IoU to drop 0.02-0.05), and fused armour stretches at joints instead of sliding, so test deformation early.
+Colour bleeds from layers underneath if the cage is too big: start at `CAGE=0.012` of the height.
 
 ## 7. Review + QA - numbers, then eyes (`review.py STAGE='final'`)
 - `mesh_qa.qa(objs, BRIEF)`: transforms (scale 1, no negative scale), flipped/inside-out normals, loose/degenerate/
@@ -180,6 +195,14 @@ Then:
 - For concept work always show the overlay sheet next to the clay sheet.
 
 ## Gotchas (learned building this skill, Blender 5.2)
+- Dark subject on a dark background: use `concept_match.cutout()` and put the cut-out in the brief; the default threshold fragments the mask.
+  Blender's `save_render` applies the view transform: set Standard first when converting concepts, or the colours wash out.
+- Voxel remesh melts thin plates when coarse: fuse at about 0.16% of the height, and keep soft game meshes around 15-20k quads.
+- QuadriFlow is not usable here (Blender 5.2): it rejects voxel output that passes every manifold check, and octree output really
+  is non-manifold. Decimate leaves messy triangles and stray long edges. Use `soft_bake.retopo()`.
+- Objects in a collection hidden in the outliner are invalid bake sources ("No valid selected objects"): wrap the bake in `soft_bake.shown()`.
+- Bevels on thin traced plates collapse into QA degenerate errors. `shell()` needs none: dome + smooth shading carries the form.
+- `tube(taper=)` takes absolute radii in metres, not ratios.
 - The preview rig lives in the model scene (Preview collection); renders snapshot and restore engine, resolution,
   colour management, world, Workbench shading and material overrides. Older files with a separate `GM_Review`
   scene are migrated automatically by `setup()`. `cleanup()` removes the rig if a file must ship without it.

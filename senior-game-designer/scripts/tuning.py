@@ -8,8 +8,8 @@
 
 tuning.json (see templates/new_design/tuning.json):
   "armor_formula": "percent" (dmg*100/(100+armor)) | "flat" (max(1, dmg-armor))
-  "weapons":  {name: {damage, rate (hits/s), crit_chance 0-1, crit_mult, accuracy 0-1}}
-  "enemies":  {name: {hp, armor, ttk: [min_s, max_s] (optional target)}}
+  "weapons":  {name: {damage, rate (hits/s), crit_chance 0-1, crit_mult, accuracy 0-1, type (default "kinetic")}}
+  "enemies":  {name: {hp, armor, resist: {type: multiplier} (optional), ttk: [min_s, max_s] (optional target)}}
   "economy":  {income_per_session: n | [n, ...], start: n, purchases: [{name, cost, target_session}]}
 """
 import argparse, csv, json, math, sys
@@ -64,6 +64,7 @@ def combat(a):
     for en, e in d['enemies'].items():
         for wn, w in d['weapons'].items():
             dmg = max(1, w['damage'] - e.get('armor', 0)) if flat else w['damage'] * 100 / (100 + e.get('armor', 0))
+            dmg *= e.get('resist', {}).get(w.get('type', 'kinetic'), 1)   # e.g. shield: {"kinetic": 0.5}
             crit = 1 + w.get('crit_chance', 0) * (w.get('crit_mult', 1) - 1)
             acc = w.get('accuracy', 1)
             hits = math.ceil(e['hp'] / (dmg * crit))         # expected, crits averaged in

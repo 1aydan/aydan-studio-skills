@@ -232,6 +232,7 @@ class Anim:
         self.keys = {}        # (ctrl, chan, axis) -> {frame: (value, ip)}
         self.spring = {}      # per-clip spring overrides {ctrl: tuple}
         self.markers = {}
+        self.repeat_markers = []          # same event name again (combo hits, footsteps): [(name, f)]
         self._poses = []
         self.props = {}       # settings-bone custom prop -> {frame: (value, ip)}
         self.hooks = []       # fn(action, anim) run after the bake with the action assigned (world-space fixes)
@@ -304,7 +305,10 @@ class Anim:
             d[f] = (c + amp * math.sin(w * (f - phase)), 'B')
 
     def mark(self, f, name):
-        self.markers[name] = f
+        if name in self.markers and self.markers[name] != f:
+            self.repeat_markers.append((name, f))
+        else:
+            self.markers[name] = f
 
     def resolve(self):
         named = set()
@@ -342,6 +346,7 @@ class Anim:
             m.keys[(other(ctrl), chan, a)] = {f: (v * s, ip) for f, (v, ip) in d.items()}
         m._poses = [(f, {(other(c), ch): mv(ch, v) for (c, ch), v in Pd.items()}, ip) for f, Pd, ip in self._poses]
         m.markers = dict(self.markers)
+        m.repeat_markers = list(self.repeat_markers)
         m.spring = {other(k): v for k, v in self.spring.items()}
         m.props = {other(k): dict(v) for k, v in self.props.items()}
         return m
@@ -757,7 +762,7 @@ def build(A):
     act.use_frame_range = True
     act.frame_start, act.frame_end = 0, A.n
     act.use_cyclic = A.loop
-    for name, f in A.markers.items():
+    for name, f in list(A.markers.items()) + list(getattr(A, 'repeat_markers', [])):
         m = act.pose_markers.new(name)
         m.frame = int(f)
     act['loop'] = A.loop
@@ -1116,6 +1121,6 @@ def qa_report(actions=None, body_bone=None, exclude_groups=()):
                    m0[k].to_quaternion().rotation_difference(mN[k].to_quaternion()).angle for k in m0)
         rep[act.name] = dict(frames=N, loop=bool(act.get('loop')), seam=round(seam, 4), minz_start=round(z0, 3),
                              minz_end=round(zN, 3), body_z=round(bz, 3) if bz is not None else None,
-                             events={m.name: m.frame for m in act.pose_markers})
+                             events=sorted((m.frame, m.name) for m in act.pose_markers))
     ad.action, ad.action_slot = keep
     return rep

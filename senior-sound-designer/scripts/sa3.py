@@ -109,13 +109,14 @@ def generate(prompt, out, model='sfx', duration=2.0, seed=None, steps=8, padding
     peak_db   peak normalize the raw generation (None = runtime default +2 dB push + limiter).
     """
     variant, dit_e, ae_e, t5_e = resolve(model)
-    out = Path(out)
+    out = Path(out).resolve()   # the runtime runs with cwd = bin/, so relative paths must be resolved here
     out.parent.mkdir(parents=True, exist_ok=True)
+    init = str(Path(init).resolve()) if init else None
     cmd = [str(exe()), '--models-dir', str(home() / 'models'), '--model', variant,
            '--encoding', dit_e.lower(), '--ae-encoding', ae_e.lower(), '--t5-encoding', t5_e.lower(),
            '--prompt', prompt, '--steps', str(steps), '--duration-padding', f'{padding:g}',
            '--out', str(out)]
-    if not (init and inpaint):  # inpaint end sets the length
+    if not init:  # with --init the source (or the inpaint end) sets the length; the runtime rejects --duration
         cmd += ['--duration', f'{duration:g}']
     if seed is not None:
         cmd += ['--seed', str(int(seed))]

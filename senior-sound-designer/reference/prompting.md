@@ -52,3 +52,41 @@ take sheet + audition page, then pick. It costs ~15 s per sound.
 44.1 kHz stereo 16-bit WAV. Treat raw takes as source material: work in float at 48 kHz (`audio.read`), deliver at
 the project rate/bit depth (`audio.write`). Never deliver a raw take - it always has pre-roll, unshaped tails and
 inconsistent loudness.
+
+## Lessons from Last Protocol (sci-fi set, 2026-11)
+- small-sfx also fails tonal / glitch stings at 2-2.5 s (steady noise for the whole canvas) - stings, alerts and
+  lock-on tones go to `medium` (2 s canvas for a 1.5 s sting worked).
+- `medium` renders sequenced UI-ish events well: "rising electronic tone with accelerating beeps ending in a steady
+  lock tone" at 1.5 s came back as stepped rising beeps; fit length with `('stretch', r)` instead of a cap fade.
+- "Servo" in a footstep prompt gives a thud plus several small servo ticks, not one clean step - pick takes with
+  the strongest first onset and let a synth thump carry the weight.
+- Short pulsing loops (1-2 s): prompt a steady hum (medium, padding 6) and add the pulse after `make_loop` as
+  loop-periodic modulation/sweeps - a generated pulse is never locked to the loop length and stutters at the wrap.
+- medium at 1.5 s rendered "bright rising confirmation chime" as a clean onset + rising glide; small-sfx at 2 s gave
+  stuttering tone stacks. Mechanical "clamp ... then whine" prompts: sfx takes started late (110-160 ms lead) and
+  no take had a clear whine - synthesize the whine.
+- Jet takeoff ("thruster ignition blast followed by a short rising roar") at a 1.05 s medium canvas: clean spike +
+  held broadband roar, but no clear pitch rise - synthesize the rise. small-sfx at 2 s turned it into slow swells.
+- "Heavy robot landing" takes (medium 0.9 s and sfx 2 s) have sustained bodies, and medium often double-hits; shape
+  the body with an exponential decay and let synth thump/sub carry the weight.
+- Boss set (Legion Warlord): small-sfx at 2-2.5 s turned "robot shutting down", "war machine collapsing" and "force
+  field shattering" into steady noise; medium at 1.5-2 s gave clean power-down harmonic stacks, crashes and glassy
+  shatters. Multi-phase events (power-down -> collapse) work best as two generations layered at the hit time.
+- Short loops at a canvas of loop + crossfade + 0.5 s (3 s for a 2 s loop) still decayed and stopped ~0.6 s early;
+  generate >= 2x the loop length ("constant steady ... unchanging") and crop from the middle.
+- medium "giant slams fists into the ground" / "colossal footstep" takes are low-only booms; once a synth thump/sub is
+  layered they lose all mid-range - prefer the broadband (often small-sfx at 2 s) takes for colossal impacts.
+
+- Big SFX batch (59 prompts): small-sfx at a 2 s canvas gave clean single transients for gunshots, explosions,
+  grenade clinks and cracks (attack 1-11 ms) - often the best weapon/explosion picks. It also rendered "charging up /
+  spinning up ... rising in pitch" as clear rising partials with energy to the end, where medium charges decayed. It
+  still failed fanfares and corrupted-voice prompts (steady noise).
+- medium did tonal UI well: "three-note notification" came back as exactly three notes; "rising data sweep ending in
+  a confirmation tone" as a stepped rise into a held tone; "level up fanfare" as brass-like harmonic stacks.
+- Neither model gave a rising 3 s "power on" (medium decays, sfx flat) - impose a gain ramp + synth riser.
+- Rhythmic loops ("spinning axe whirling") come back rhythmic but not locked to the loop length: measure the period
+  (envelope autocorrelation) and time-stretch so whole periods fit, then make_loop with xfade = one period.
+- Tonal synth layers over a tonal take: detect the take's periodicity and build the synth notes on it (`tuned()` in
+  assets/last_protocol/build.py) instead of a fixed key.
+- Very short clinks/ticks (< 0.25 s, sfx) read only -22..-24 LUFS-M at -1 dBTP; set their foley target there.
+- Throughput: with a second sa3-generate process sharing the GPU, each call took ~12-16 s (model load per call).

@@ -60,7 +60,10 @@ See also `reference/archetypes.md` (engine skeletons). Names are already right h
   bind pose, rigid/soft skin, spring candidates. Read it first; still run analyze() + snapshot() to confirm.
 - `get_objects_summary` / `get_blendfile_summary_path_info`; save an unsaved file to a NEW path, never overwrite blindly.
 - `inspect_character.analyze(ARM, MESH)` gives, from geometry + hierarchy (not names):
-  - `facing` ('-Y' / '+Y' / '-X' / '+X' + confidence): foot mass ahead of the ankles, head ahead of the body.
+  - `facing` ('-Y' / '+Y' / '-X' / '+X' + confidence): mass of the lowest joint of each leg chain (ball/toe when present -
+    a foot bone alone can read its heel), head ahead of the body; the left/right mirror plane can pick the axis, and
+    confidence is halved when it disagrees. Confidence < 1 (or a disagreement with the handoff) means check the
+    snapshot and set `CFG['facing']` by hand.
   - `side_tokens`: the left/right naming tokens found from geometrically mirrored bones (L_/R_, lf_/rt_, .L/.R, Left...).
   - `height`, `ground`, `archetype` (biped / quadruped / winged / other-hover), `ground_limbs` (IK candidates),
     `spring_candidates` (hair, skirts, tails, ears, cloth, armor flaps...), `props` (weapon/prop bones), `fingers`.

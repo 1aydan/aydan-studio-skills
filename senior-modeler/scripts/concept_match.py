@@ -73,6 +73,24 @@ def _open(m, it=1):
     return m
 
 
+def _close(m, it=1):
+    """Dilate then erode: bridges gaps up to ~2*it px between pieces of one subject."""
+    d = m
+    for _ in range(it):
+        d = d | _shift(d, 1, 0) | _shift(d, -1, 0) | _shift(d, 0, 1) | _shift(d, 0, -1)
+    for _ in range(it):
+        d = d & _shift(d, 1, 0) & _shift(d, -1, 0) & _shift(d, 0, 1) & _shift(d, 0, -1)
+    return d | m
+
+
+def _fill_holes(m):
+    """Background pieces that do not touch the image border are holes inside the subject."""
+    lab = _labels(~m)
+    lab = lab[0] if isinstance(lab, tuple) else lab
+    edge = np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))
+    return m | ~np.isin(lab, edge)
+
+
 def background(a):
     b = np.concatenate([a[:3].reshape(-1, 4), a[-3:].reshape(-1, 4), a[:, :3].reshape(-1, 4), a[:, -3:].reshape(-1, 4)])
     return np.median(b[:, :3], axis=0)
@@ -277,11 +295,17 @@ def find_color(path, hex_color, tol=0.12, crop=None, threshold=0.1, blobs=False,
 VIEW_ROT = {'front': (90, 0, 0), 'back': (90, 0, 180), 'left': (90, 0, 90), 'right': (90, 0, -90), 'top': (0, 0, 0)}
 
 
-def cutout(path, out, crop=None, threshold=0.06):
+def cutout(path, out, crop=None, threshold=0.06, close=0, fill=True):
     """Write an alpha cut-out of the subject (biggest connected piece). For dark subjects on dark backgrounds, where the
-    default threshold fragments the mask, and for pulling one view out of a turnaround sheet. Use out as the brief concept."""
+    default threshold fragments the mask, and for pulling one view out of a turnaround sheet. Use out as the brief concept.
+    close=N px bridges gaps where dark parts melt into the background (try 0.5-1 % of the image height); fill closes
+    holes inside the silhouette."""
     a = load(path, crop).copy()
     m = subject_mask(a, threshold)
+    if close:
+        m = _close(m, int(close))
+    if fill:
+        m = _fill_holes(m)
     lab = _labels(m)
     lab = lab[0] if isinstance(lab, tuple) else lab
     ids, cnt = np.unique(lab[lab > 0], return_counts=True)

@@ -122,7 +122,8 @@ them. Renders hide everything else in the scene and restore the scene's render s
 
 ## 6. Surface - `surface.py` (UVs always, textures per the brief)
 - `uv_tools.unwrap()` freezes generator modifiers first (UVs on the exported geometry), seams -> angle-based else
-  smart project, average island scale, one packed atlas (margin in px). `uv_qa` must pass; `uv_map` picture.
+  smart project, joins thin strip islands (< `strip_px`, default 4x margin) to neighbours, average island scale, one
+  packed atlas (margin = px gap between islands). `uv_qa` must pass; `uv_map` picture.
 - Materials: `materials.palette(...)` / `from_concept(...)` with the style recipe. Textures:
   `pbr` -> `texture_bake.bake()` (Cycles, emission-routed sockets so no lighting is baked) -> `swap(..., 'baked')`;
   `palette` -> `palette_texture()`; `none` -> flat materials, UVs still packed.
@@ -150,6 +151,8 @@ Colour bleeds from layers underneath if the cage is too big: start at `CAGE=0.01
   Temporary evaluated copies -> the .blend stays editable. `SM_<Name>` (join) or `SM_<Name>_<Part>` (kits, moving
   parts), `UCX_SM_<Name>_##` collision, optional LOD files, textures copied (normal green flipped for Unreal).
   Per-asset exporter options (FBX version...) go in the brief `export.opts`, never in the library.
+- Sockets: `export(..., sockets={'Muzzle': (x, y, z)})` (metres, export frame; per-asset data in brief.py) writes
+  `SOCKET_<Name>` empties parented to the mesh; Unreal imports them as static-mesh sockets. `verify()` lists them.
 - `verify()` re-imports with the built-in importers (never Better FBX over MCP): tris, UVs, materials, size.
 - Save the .blend (`assets/<slug>/<Name>.blend`) with the Preview collection (camera on the hero view) and finish notes.md.
 - Characters that will be animated: the static SM_ export is a reference only - the skeletal export (SK_<Name>.fbx,
@@ -196,6 +199,9 @@ Then:
 
 ## Gotchas (learned building this skill, Blender 5.2)
 - Dark subject on a dark background: use `concept_match.cutout()` and put the cut-out in the brief; the default threshold fragments the mask.
+  Gunmetal/black parts that match the background still split the mask: `cutout(close=N, fill=True)` (N ~0.5-1 % of the image
+  height) bridges the gaps and fills holes; crop above sheet floor lines or panel borders first, they join the subject.
+  Lineup/key-art illustrations with busy backgrounds can't be cut out: set `concept=None` and judge by eye from a crop.
   Blender's `save_render` applies the view transform: set Standard first when converting concepts, or the colours wash out.
 - Voxel remesh melts thin plates when coarse: fuse at about 0.16% of the height, and keep soft game meshes around 15-20k quads.
 - QuadriFlow is not usable here (Blender 5.2): it rejects voxel output that passes every manifold check, and octree output really
@@ -206,10 +212,14 @@ Then:
 - The preview rig lives in the model scene (Preview collection); renders snapshot and restore engine, resolution,
   colour management, world, Workbench shading and material overrides. Older files with a separate `GM_Review`
   scene are migrated automatically by `setup()`. `cleanup()` removes the rig if a file must ship without it.
+- Geometry changes after a handoff: review.py shows the SKINNED mesh when one exists, so its sheets and QA show the old
+  skin until handoff.py re-skins. Order: build -> surface -> handoff, then review.
 - Object `matrix_world` is stale right after setting location/rotation (no depsgraph update) - use local transforms or
   `view_layer.update()` before reading world matrices.
 - Read modifier names BEFORE `modifier_apply` (the RNA struct is freed afterwards).
 - A live bevel modifier on UV seams can bleed texels from other islands into the bake - unwrap after `freeze()`.
+- Bevels on seams (`mark_seam`) cut every bevel rail off as its own 1 px island (hollow outlines, a full margin each):
+  `merge_strips()` joins them back (~30 -> ~57 % fill). Blender's pack margin pads EACH island (gap = 2x): `pack()` halves it.
 - Workbench renders text objects with shadows; set `visible_shadow = False` on labels.
 - numpy 2: `np.ptp(a)`, not `a.ptp()`. `bpy.ops.render.render(scene=name)` renders a named scene.
 - EEVEE engine id is `BLENDER_EEVEE` in 5.x (`BLENDER_EEVEE_NEXT` in 4.2-4.4): use `review_stage._engine()`.

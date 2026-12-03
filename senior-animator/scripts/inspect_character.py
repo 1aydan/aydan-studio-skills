@@ -75,13 +75,17 @@ def _has(name, keys):
     return any(k in toks or (len(k) >= 5 and k in low) for k in keys)
 
 
-def _mirror_pairs(bones, tol):
+def _mirror_pairs(bones, tol, axis=0):
+    """Bone pairs mirrored across the plane normal to axis (0 = X, 1 = Y). A chain centred on the origin is not a pair."""
+    anc = {b: set(b.parent_recursive) for b in bones}
     pairs = []
-    pos = [(b, b.head_local) for b in bones]
-    for b, h in pos:
-        if h.x <= tol:
+    for b in bones:
+        m = b.head_local.copy()
+        if m[axis] <= tol:
             continue
-        best = min(((o, (o.head_local - V((-h.x, h.y, h.z))).length) for o, ho in pos if ho.x < -tol), key=lambda t: t[1], default=None)
+        m[axis] *= -1
+        best = min(((o, (o.head_local - m).length) for o in bones if o.head_local[axis] < -tol
+                    and o not in anc[b] and b not in anc[o]), key=lambda t: t[1], default=None)
         if best and best[1] < tol:
             pairs.append((b, best[0]))
     return pairs
@@ -110,10 +114,12 @@ def analyze(armature, mesh, side_tokens=None):
     weighted = set(stats)
     tol = 0.02 * height
 
-    # facing: (1) foot geometry ahead of the lowest joints, (2) head ahead of the pelvis for horizontal bodies
+    # facing: (1) foot geometry ahead of the lowest joint of each chain (ball/toe when present - a foot bone alone
+    # reads its heel), (2) head ahead of the pelvis for horizontal bodies, (3) the axis from the mirror plane
     votes = V((0, 0, 0))
-    for b in bones:
-        if b.head_local.z - ground < 0.15 * height and b.name in stats:
+    low = [b for b in bones if b.head_local.z - ground < 0.15 * height and b.name in stats]
+    for b in low:
+        if not any(c in low for c in b.children_recursive):
             off = stats[b.name][3] - b.head_local
             votes += V((off.x, off.y, 0)) * stats[b.name][0]
     heads = [b for b in bones if _has(b.name, HEAD_KEYS)]
@@ -122,28 +128,24 @@ def analyze(armature, mesh, side_tokens=None):
         d = heads[0].head_local - centre
         if V((d.x, d.y, 0)).length > 0.15 * height:
             votes += V((d.x, d.y, 0)).normalized() * (votes.length + 1.0) * 2
+    px, py = len(_mirror_pairs(bones, tol, 0)), len(_mirror_pairs(bones, tol, 1))   # across X -> faces +-Y, Y -> +-X
+    axis = 'Y' if px > 2 * py else 'X' if py > 2 * px else None
     if votes.length < 1e-6:
-        facing, conf = '-Y', 'default (no evidence)'
-    else:
-        ax = max(((abs(votes.x), 'X', votes.x), (abs(votes.y), 'Y', votes.y)))
+        facing, conf = ('-' + (axis or 'Y')), 'default (no evidence)'
+    else:                                                # the mirror axis wins only when its vote is a real share
+        ax = max(((abs(votes.x), 'X', votes.x), (abs(votes.y), 'Y', votes.y)),
+                 key=lambda t: (t[1] == axis and t[0] > 0.25 * votes.length, t[0]))
         facing = ('+' if ax[2] > 0 else '-') + ax[1]
-        conf = round(ax[0] / max(1e-6, votes.length), 2)
+        conf = round(ax[0] / votes.length * (0.5 if axis and ax[1] != axis else 1), 2)   # halved if the mirror disagrees
     fwd = {'-Y': V((0, -1, 0)), '+Y': V((0, 1, 0)), '-X': V((-1, 0, 0)), '+X': V((1, 0, 0))}[facing]
     left = V((0, 0, 1)).cross(fwd)
 
     # side tokens from geometric mirror pairs (a = the bone on the character's left)
     pairs = []
-    for a, b in _mirror_pairs(bones, tol):
+    for a, b in _mirror_pairs(bones, tol, 0 if abs(left.x) > 0.5 else 1):   # side-facing models mirror across Y
         if a.head_local.dot(left) < b.head_local.dot(left):
             a, b = b, a
         pairs.append((a, b))
-    if abs(left.x) < 0.5:                                # side-facing models mirror across Y, rebuild pairs
-        pairs = []
-        for b in bones:
-            m = next((o for o in bones if (o.head_local - V((b.head_local.x, -b.head_local.y, b.head_local.z))).length < tol
-                      and o != b), None)
-            if m and b.head_local.dot(left) > tol:
-                pairs.append((b, m))
     tokens = Counter(_token_diff(a.name, b.name) for a, b in pairs)
     side_tokens = side_tokens or (tokens.most_common(1)[0][0] if tokens else ('L_', 'R_'))
 

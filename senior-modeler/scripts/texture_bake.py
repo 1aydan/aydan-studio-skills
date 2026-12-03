@@ -78,6 +78,10 @@ def _image(name, res, color):
         if img is not None:
             bpy.data.images.remove(img)
         img = bpy.data.images.new(name, res, res, alpha=True, float_buffer=False)
+    else:       # re-bake into a saved image: start transparent, or stale texels outside the islands survive _dilate()
+        img.generated_width = img.generated_height = res
+        img.source = 'GENERATED'
+        img.pixels.foreach_set(np.zeros(res * res * 4, np.float32))
     img.colorspace_settings.name = 'sRGB' if color else 'Non-Color'
     return img
 
@@ -125,6 +129,9 @@ def _target_nodes(mats, img):
     return made
 
 
+_EMIT = {'strength': 1.0}           # strongest source emission of the last bake (the map stores colour only)
+
+
 def _route_socket(mats, socket):
     """Temporarily drive each material output with Emission(<Principled socket>)."""
     undo = []
@@ -146,8 +153,9 @@ def _route_socket(mats, socket):
             else:
                 v = src.default_value
                 em.inputs['Color'].default_value = tuple(v) if hasattr(v, '__len__') else (v, v, v, 1)
-            if socket == 'Emission Color':     # bake emission colour x strength (clamped to 1 in an 8-bit image)
-                k = bs.inputs['Emission Strength'].default_value
+            if socket == 'Emission Color':     # bake the emission COLOUR (x strength only below 1): an 8-bit map
+                k = min(1.0, bs.inputs['Emission Strength'].default_value)   # clips colour x 5 to cyan/white; the
+                # brightness goes on the baked material instead (gm_emit_strength / Unreal: an intensity param)
                 if not src.is_linked:
                     c = em.inputs['Color'].default_value
                     em.inputs['Color'].default_value = (c[0] * k, c[1] * k, c[2] * k, 1)
@@ -197,6 +205,8 @@ def bake(objs, asset, out_dir, res=2048, maps=('BaseColor', 'Roughness', 'Metall
         emissive = any(_principled(m) is not None and (_principled(m).inputs['Emission Strength'].default_value > 0 and
                        tuple(_principled(m).inputs['Emission Color'].default_value)[:3] != (0, 0, 0)) for m in mats)
     todo = list(maps) + (['Emissive'] if emissive and 'Emissive' not in maps else [])
+    _EMIT['strength'] = max([_principled(m).inputs['Emission Strength'].default_value for m in mats
+                             if _principled(m) is not None] + [1.0])
     if emit_samples == 'auto':
         traced = any(n.type in ('BEVEL', 'AMBIENT_OCCLUSION') for m in src_mats if m.node_tree for n in m.node_tree.nodes)
         emit_samples = 32 if traced else 1
@@ -321,7 +331,8 @@ def build_baked_material(asset, maps):
         t = nt.nodes.new('ShaderNodeTexImage')
         t.image, t.location = _load(maps['Emissive'], True), (-400, y - 900)
         nt.links.new(t.outputs['Color'], bs.inputs['Emission Color'])
-        bs.inputs['Emission Strength'].default_value = 1.0
+        bs.inputs['Emission Strength'].default_value = _EMIT['strength']    # map = colour, strength restored here
+        m['gm_emit_strength'] = _EMIT['strength']
     m['gm_baked'] = True
     return m
 

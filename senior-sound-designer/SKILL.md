@@ -29,6 +29,7 @@ senior-sound-designer/
     prompting.md             model choice, prompt shape, durations/padding, settings - READ before generating
     recipes.md               per-category layers/processing/length/loudness + fix table
     delivery.md              formats, mono vs stereo, loudness targets, naming, fades, hand-off
+    music.md                 MUSIC cues: canvas limits, BPM/key prompting, bar loops, explore/combat layers, theme guides (scripts/music.py) - READ for any music
   assets/<slug>/             build.py, notes.md, picks.json, src/ or takes/ (raw generations), export/, review/
 ```
 

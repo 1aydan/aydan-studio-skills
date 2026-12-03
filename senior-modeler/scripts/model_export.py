@@ -9,8 +9,11 @@
 # characters); join=False -> SM_<Asset>_<Part> each (modular kits, vehicles with moving parts - pivots preserved).
 # Collision parts (model_kit.collision) -> UCX_SM_<Asset>_##. Cutters are never exported. Textures (T_<Asset>_*) are
 # copied next to the file; engine='unreal' writes the normal map with the green channel flipped (DirectX).
+# sockets={'Muzzle': (x, y, z)} (metres, export frame) -> SOCKET_Muzzle empties parented to the first exported mesh;
+# Unreal's FBX import turns them into static-mesh sockets named Muzzle (same axis conversion as the mesh).
 import bpy, bmesh, os, shutil, struct
 import numpy as np
+from mathutils import Vector
 
 try:                                   # libraries are exec'd with {'__file__': path} (SKILL.md "Running scripts")
     _here = os.path.dirname(os.path.abspath(__file__))
@@ -141,11 +144,28 @@ def _textures(mats):
     return out
 
 
+def _sockets(sockets, parent, coll):
+    """SOCKET_<Name> empties parented to `parent` (identity transform at the origin). Value: (x, y, z) metres, or
+    ((x, y, z), (rx, ry, rz) degrees)."""
+    from math import radians
+    out = []
+    for name, v in sockets.items():
+        loc, rot = (v[0], v[1]) if len(v) == 2 else (v, (0, 0, 0))
+        e = bpy.data.objects.new('SOCKET_' + name, None)
+        e.empty_display_type, e.empty_display_size = 'PLAIN_AXES', 0.02
+        coll.objects.link(e)
+        e.parent = parent
+        e.location, e.rotation_euler = loc, [radians(a) for a in rot]
+        out.append(e)
+    return out
+
+
 def export(asset, out_dir, fmt='fbx', objects=None, join=True, collision=True, textures=True, engine='unreal',
-           exporter='auto', lods=(), opts=None, use_baked=True):
+           exporter='auto', lods=(), opts=None, use_baked=True, sockets=None):
     """Write SM_<Asset>.<fmt> (+ UCX collision, LOD files SM_<Asset>_LOD1.., textures). exporter: auto (Better FBX if
     enabled, else Blender FBX) | better | builtin. use_baked: export with M_<Asset> (the baked texture material) when
-    it exists. opts: exporter option overrides (e.g. my_fbx_version='FBX201400' for Better FBX). Returns a report."""
+    it exists. opts: exporter option overrides (e.g. my_fbx_version='FBX201400' for Better FBX). sockets: name ->
+    (x, y, z) metres in the export frame, written as SOCKET_<name> empties on the first mesh. Returns a report."""
     os.makedirs(out_dir, exist_ok=True)
     parts = [bpy.data.objects[o] if isinstance(o, str) else o for o in objects] if objects else _parts(asset)
     if not parts:
@@ -154,10 +174,13 @@ def export(asset, out_dir, fmt='fbx', objects=None, join=True, collision=True, t
     dg = bpy.context.evaluated_depsgraph_get()
     coll = _tmp_coll()
     baked = bpy.data.materials.get('M_%s' % asset) if use_baked else None
-    temp, written, rep = [], [], dict(files=[], notes=[])
+    temp, socks, written, rep = [], [], [], dict(files=[], notes=[])
     try:
         for o in parts:
-            temp.append(_baked_copy(o, dg, coll, 'SM_%s_%s' % (asset, o.get('gm_part', o.name))))
+            t = _baked_copy(o, dg, coll, 'SM_%s_%s' % (asset, o.get('gm_part', o.name)))
+            if baked is not None and baked.name in [m.name for m in t.data.materials if m]:
+                _single_material(t, baked)          # baked parts -> the one texture material; parts left out of the
+            temp.append(t)                          # bake (glass, energy barriers, screens) keep their own slots
         if join and len(temp) > 1:
             with bpy.context.temp_override(active_object=temp[0], object=temp[0], selected_objects=temp,
                                            selected_editable_objects=temp):
@@ -166,18 +189,22 @@ def export(asset, out_dir, fmt='fbx', objects=None, join=True, collision=True, t
         if join:
             temp[0].name = temp[0].data.name = 'SM_%s' % asset
         for t in temp:
-            if baked is not None:
-                _single_material(t, baked)
-            else:
-                _dedupe_materials(t)
+            _dedupe_materials(t)
         cols = []
         if collision:
             for i, c in enumerate(o for o in bpy.data.objects if o.get('gm_asset') == asset and o.get('gm_collision')):
                 cc = _baked_copy(c, dg, coll, 'UCX_%s_%02d' % (temp[0].name, i))
                 cc.data.materials.clear()
                 cols.append(cc)
+        if sockets:
+            socks = _sockets(sockets, temp[0], coll)
+            if fmt == 'fbx':                        # Blender FBX writes meshes only by default
+                opts = dict(opts or {})
+                if not (exporter in ('auto', 'better') and better_fbx_available()):
+                    opts.setdefault('object_types', {'MESH', 'EMPTY'})
+            rep['sockets'] = {s.name: [round(c * 100, 2) for c in s.location] for s in socks}
         main = os.path.join(out_dir, 'SM_%s.%s' % (asset, fmt))
-        _select(temp + cols)
+        _select(temp + cols + socks)
         rep['exporter'] = _write(main, fmt, exporter, opts)
         written.append(main)
         for i, ratio in enumerate(lods, 1):
@@ -208,6 +235,8 @@ def export(asset, out_dir, fmt='fbx', objects=None, join=True, collision=True, t
                     shutil.copy2(p, dst)
                 written.append(dst)
     finally:
+        for s in socks:
+            bpy.data.objects.remove(s)
         for t in temp + (cols if collision else []):
             me = t.data
             bpy.data.objects.remove(t)
@@ -259,6 +288,11 @@ def verify(files, expect_tris=None):
                         uv_layers={o.name: [u.name for u in o.data.uv_layers] for o in meshes},
                         materials=sorted({m.name for o in meshes for m in o.data.materials if m}),
                         size_m=size, scale=[list(map(lambda x: round(x, 4), o.scale)) for o in meshes][:3])
+            socks = [o for o in new if o.name.upper().startswith('SOCKET_')]
+            for o in socks:                 # offset from the parent mesh origin, cm (world axes)
+                d = o.matrix_world.translation - (o.parent.matrix_world.translation if o.parent else Vector())
+                info.setdefault('sockets', {})[o.name] = dict(parent=o.parent and o.parent.name,
+                                                              cm=[round(100 * c, 2) for c in d])
             if ext == '.fbx':
                 info['fbx_header'] = fbx_header(fp)
             if expect_tris and abs(info['tris'] - expect_tris) > 0:

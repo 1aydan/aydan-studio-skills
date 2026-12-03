@@ -1,13 +1,15 @@
 # UV unwrap / pack / texel density / UV QA (library). Always unwrap, even when the user wants no textures: clean UVs
 # keep the asset ready for texturing, lightmaps and engine features.
 #   uv = lib('uv_tools')
-#   uv['unwrap'](objs, res=2048, margin_px=8)        seams -> angle-based unwrap, no seams -> smart project; then one
-#                                                    shared atlas: average island scale + pack (margin in PIXELS)
+#   uv['unwrap'](objs, res=2048, margin_px=8)        seams -> angle-based unwrap, no seams -> smart project; thin strip
+#                                                    islands joined to neighbours (merge_strips); then one shared atlas:
+#                                                    average island scale + pack (margin = island gap in PIXELS)
 #   uv['texel_density'](objs, res=2048)              px/m per object and overall (+ spread)
 #   uv['uv_qa'](objs, res=512, margin_px=4)           missing UVs, out of 0-1, flipped, overlaps, padding, stretch
 #   uv['uv_map'](objs, png, res=1024)                 picture: islands coloured, overlaps red, padding violations yellow
 # objs: names or objects (meshes). Uses the EVALUATED mesh (modifiers applied = what gets exported) for QA.
 import bpy, bmesh, math, os
+from mathutils import Vector
 import numpy as np
 
 try:                                   # libraries are exec'd with {'__file__': path} (SKILL.md "Running scripts")
@@ -124,17 +126,136 @@ def crease_seams(o, angle=60):
     return n
 
 
+def merge_strips(o, min_width, sharp=60):
+    """Join seam islands narrower than min_width (world m, 2 x area / perimeter) to their neighbours. Bevel rails on
+    seam edges (bevel mark_seam) and creased rims otherwise pack as hollow outlines and 1 px strips that each cost a
+    full pack margin. 1) A thin island with holes (a bevel network framing faces, a ring) is split: each face joins
+    the neighbour island that lies flattest with it (a cap before a tube). 2) Other thin islands join one neighbour,
+    flattest then longest shared seam: one connected run of seam per join and never a closed shell, so islands stay
+    discs; a strip whose whole outline is one loop sharper than `sharp` degrees (a cap on a tube) stays cut.
+    Returns the number of joins."""
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    W = [o.matrix_world @ v.co for v in bm.verts]
+    ln = {e: (W[e.verts[0].index] - W[e.verts[1].index]).length for e in bm.edges}
+    va = {f: sum(((W[f.verts[i].index] - W[f.verts[0].index]).cross(W[f.verts[i + 1].index] - W[f.verts[0].index])
+                  for i in range(1, len(f.verts) - 1)), Vector()) / 2 for f in bm.faces}      # area vector
+    isl, area, nsum, perim, nb = _seam_islands(bm, ln, va)
+    width = lambda i: 2 * area[i] / max(perim[i], 1e-12)
+    flat = lambda v, j: (round(v.normalized().dot(nsum[j]) / max(area[j], 1e-12), 1), area[j])  # 1 = coplanar, flat
+    cut = lambda e: e.seam or len(e.link_faces) != 2
+    bnd = {}
+    for e in bm.edges:
+        for i in {isl[f] for f in e.link_faces} if cut(e) else ():
+            bnd.setdefault(i, []).append(e)
+    split = {i for i in nb if width(i) < min_width and len(nb[i]) > 1 and len(_runs(bnd[i])) > 1}
+    own = {f: i for f, i in isl.items() if i not in split}
+    while True:                                            # 1) neighbours grow into split islands, ring by ring
+        grab = {}
+        for f in bm.faces:
+            if f not in own:
+                js = {own[g] for e in f.edges for g in e.link_faces if g in own}
+                if js:
+                    grab[f] = max(js, key=lambda j: flat(va[f], j))
+        if not grab:
+            break
+        own.update(grab)
+    n = len({isl[f] for f in own if own[f] != isl[f]})
+    for e in bm.edges:
+        f = e.link_faces
+        if len(f) == 2 and f[0] in own and f[1] in own and {isl[f[0]], isl[f[1]]} & split:
+            e.seam = own[f[0]] != own[f[1]] or (e.seam and isl[f[0]] == isl[f[1]])
+    lim = math.radians(sharp)
+    lid = lambda r, i: (len({v for e in r for v in e.verts}) == len(r) and sum(ln[e] for e in r) > perim[i] - 1e-9
+                        and any(e.calc_face_angle(0) > lim for e in r))
+    while True:                                            # 2) thin islands left: join each other
+        isl, area, nsum, perim, nb = _seam_islands(bm, ln, va)
+        used, k = set(), 0
+        for i in sorted((i for i in nb if width(i) < min_width), key=width):
+            runs = [((flat(nsum[i], j)[0], sum(ln[e] for e in r)), r, j) for j in nb[i] if not {i, j} & used
+                    for r in _runs(nb[i][j]) if not lid(r, i)]
+            runs = [x for x in runs if perim[i] + perim[x[2]] - 2 * x[0][1] > 1e-9]   # keep a boundary (no shell)
+            if runs:
+                _, r, j = max(runs, key=lambda x: x[0])
+                for e in r:
+                    e.seam = False
+                used |= {i, j}
+                k += 1
+        if not k:
+            break
+        n += k
+    if n:
+        bm.to_mesh(o.data)
+    bm.free()
+    return n
+
+
+def _seam_islands(bm, ln, va):
+    """Seam islands: face -> id, area, area-vector sum, boundary length, {id: {neighbour id: shared seam edges}}."""
+    cut = lambda e: e.seam or len(e.link_faces) != 2
+    isl = {}
+    for f0 in bm.faces:
+        if f0 not in isl:
+            isl[f0], stack = f0.index, [f0]
+            while stack:
+                for e in stack.pop().edges:
+                    for g in () if cut(e) else e.link_faces:
+                        if g not in isl:
+                            isl[g] = f0.index
+                            stack.append(g)
+    area, nsum, perim, nb = {}, {}, {}, {}
+    for f, i in isl.items():
+        area[i] = area.get(i, 0.0) + va[f].length
+        nsum[i] = nsum.get(i, Vector()) + va[f]
+    for e in bm.edges:
+        ids = {isl[f] for f in e.link_faces}
+        if cut(e):
+            for i in ids:
+                perim[i] = perim.get(i, 0.0) + ln[e]
+        if len(ids) == 2:
+            a, b = ids
+            nb.setdefault(a, {}).setdefault(b, []).append(e)
+            nb.setdefault(b, {}).setdefault(a, []).append(e)
+    return isl, area, nsum, perim, nb
+
+
+def _runs(edges):
+    """Connected runs (through shared verts) of an edge list."""
+    left, out = set(edges), []
+    while left:
+        run, stack = [], [left.pop()]
+        while stack:
+            e = stack.pop()
+            run.append(e)
+            for v in e.verts:
+                for x in v.link_edges:
+                    if x in left:
+                        left.discard(x)
+                        stack.append(x)
+        out.append(run)
+    return out
+
+
+def _world_area(objs):
+    return sum(sum(p.area for p in o.data.polygons) * abs(o.matrix_world.determinant()) ** (2 / 3) for o in objs)
+
+
 def unwrap(objs, method='auto', angle=66, res=2048, margin_px=8, average=True, pack_now=True, rotate=True,
-           keep_existing=False, freeze_first=True, crease=60, ngons=True):
+           keep_existing=False, freeze_first=True, crease=60, ngons=True, strip_px=None):
     """method: auto | smart | angle | stretch (minimum stretch) | conformal. auto = seams marked -> angle-based,
     otherwise smart project (angle limit `angle`). keep_existing: only unwrap objects without UVs. crease: also seam
     edges sharper than this (degrees) before angle-based unwraps (0 = off).
     freeze_first: apply generator modifiers first (bevel faces made on seams by a LIVE modifier stretch across the
     atlas and pick up other islands' texels). Re-run build.py to get the live modifiers back.
-    ngons: triangulate n-gons first (see triangulate_ngons)."""
+    ngons: triangulate n-gons first (see triangulate_ngons).
+    strip_px: before angle-based unwraps, join seam islands narrower than this many texels (estimated at ~50 % fill;
+    default 4 x margin_px, 0 = off) to neighbour islands (see merge_strips). Joins that fold or stretch an object
+    are dropped for that object (plain seams)."""
     objs = _objs(objs)
     frozen = freeze(objs) if freeze_first else {}
-    done = []
+    strip_px = 4 * margin_px if strip_px is None else strip_px
+    px_m = res * math.sqrt(0.5 / max(_world_area(objs), 1e-12))          # rough texel density before packing
+    done, strips = [], 0
     for o in objs:
         if keep_existing and o.data.uv_layers:
             continue
@@ -146,27 +267,73 @@ def unwrap(objs, method='auto', angle=66, res=2048, margin_px=8, average=True, p
             m = 'angle' if any(e.use_seam for e in o.data.edges) else 'smart'
         if m != 'smart' and crease:
             crease_seams(o, crease)
-        with _Edit([o]):
-            if m == 'smart':
-                bpy.ops.uv.smart_project(angle_limit=math.radians(angle), margin_method='FRACTION', island_margin=0.0,
-                                         area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
-            else:
-                bpy.ops.uv.unwrap(method={'angle': 'ANGLE_BASED', 'conformal': 'CONFORMAL', 'stretch': 'MINIMUM_STRETCH'}[m],
-                                  fill_holes=True, correct_aspect=True, margin_method='FRACTION', margin=0.0)
+        seams = [e.use_seam for e in o.data.edges]
+        joined = 0
+        if strip_px:
+            if m == 'smart':                    # smart islands become seams, so its thin islands can be joined too
+                _unwrap_one(o, m, angle)
+                with _Edit([o]):
+                    bpy.ops.uv.seams_from_islands(mark_seams=True, mark_sharp=False)
+            joined = merge_strips(o, strip_px / px_m, crease or 60)
+        if joined:
+            _unwrap_one(o, 'angle' if m == 'smart' else m, angle)
+            if _folded(o, strict=True):         # joined strips fold or stretch here: back to the plain seams
+                joined = 0
+            elif m == 'smart':
+                m = 'angle'
+        if not joined:
+            o.data.edges.foreach_set('use_seam', seams)
+            _unwrap_one(o, m, angle)
+        strips += joined
         done.append((o.name, m))
+    retried = []
+    for o in objs:                          # angle-based unwraps of thin tapered parts (torn cloth) can fold a triangle
+        if dict(done).get(o.name) not in (None, 'smart') and _folded(o):
+            _unwrap_one(o, 'smart', angle)
+            retried.append(o.name)
     if pack_now:
         pack(objs, res=res, margin_px=margin_px, average=average, rotate=rotate)
-    return dict(unwrapped=done, packed=pack_now, frozen=frozen)
+    return dict(unwrapped=done, packed=pack_now, frozen=frozen, smart_retry=retried, strips_joined=strips)
+
+
+def _unwrap_one(o, m, angle):
+    with _Edit([o]):
+        if m == 'smart':
+            bpy.ops.uv.smart_project(angle_limit=math.radians(angle), margin_method='FRACTION', island_margin=0.0,
+                                     area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
+        else:
+            bpy.ops.uv.unwrap(method={'angle': 'ANGLE_BASED', 'conformal': 'CONFORMAL', 'stretch': 'MINIMUM_STRETCH'}[m],
+                              fill_holes=True, correct_aspect=True, margin_method='FRACTION', margin=0.0)
+
+
+def _folded(o, strict=False):
+    """Flipped UV triangles (strict: any UV QA error, or >5 % of the surface off by >x2 texel density from the
+    area-weighted median once island scales are averaged as pack() does; tiny bevel tris do not set the median)."""
+    if strict:
+        with _Edit([o]):
+            bpy.ops.uv.average_islands_scale()
+    q = uv_qa([o], res=64, margin_px=0)
+    if not strict:
+        return bool(q['stats'].get('flipped_tris'))
+    if q['errors']:
+        return True
+    d = _tri_data(o)
+    a3, su = _areas(d['P'], d['UV'])
+    r = np.abs(su) / np.maximum(a3, 1e-12)
+    k = np.argsort(r)
+    med = r[k][np.searchsorted(np.cumsum(a3[k]), a3.sum() / 2)]
+    return a3[np.abs(np.log2(np.maximum(r, 1e-12) / max(med, 1e-12))) > 2].sum() > 0.05 * a3.sum()
 
 
 def pack(objs, res=2048, margin_px=8, average=True, rotate=True):
-    """One shared UV atlas for all objs (one texture set per asset). margin in pixels at `res`."""
+    """One shared UV atlas for all objs (one texture set per asset). margin_px = the GAP between islands in pixels at
+    `res` (what uv_qa checks). Blender pads every island by its margin, so it gets half."""
     objs = _objs(objs)
     with _Edit(objs):
         if average:
             bpy.ops.uv.average_islands_scale()
         bpy.ops.uv.pack_islands(udim_source='CLOSEST_UDIM', rotate=rotate, rotate_method='ANY', scale=True,
-                                merge_overlap=False, margin_method='FRACTION', margin=margin_px / float(res),
+                                merge_overlap=False, margin_method='FRACTION', margin=margin_px / 2.0 / res,
                                 shape_method='CONCAVE')
     return True
 

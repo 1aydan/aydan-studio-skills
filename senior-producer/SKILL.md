@@ -63,6 +63,7 @@ Typical chains (read `reference/team.md` for the exact handoffs):
 - **Design first** when the request is an idea, a feature or a balance question rather than a known asset list:
   senior-game-designer writes the spec + tuning table and the build lists (assets, clips + events, sounds), and
   those lists become the task board. Skip it when the user already gave a concrete list.
+- **Concept art or UI:** route original designs and turnaround requests to senior-concept-ui-artist. Pass clean views to the modeler or send UI assets and state notes to the gameplay engineer. Reuse supplied art when it already answers the brief.
 - **Character:** concept -> modeler (blockout r01 -> model -> surface -> export -> animator handoff) -> animator
   (rig -> clips -> reel -> export) -> gameplay engineer (import, anim BP/controller, events -> gameplay).
 - **Prop / environment piece:** modeler (or service + modeler cleanup) -> export -> gameplay hookup if interactive.

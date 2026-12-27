@@ -1,0 +1,4 @@
+interface:
+  display_name: "Senior Concept & UI Artist"
+  short_description: "Design game art, 3D reference sheets, HUDs and UI kits"
+  default_prompt: "Use $senior-concept-ui-artist to design an original racing driver and deliver a clean turnaround, matching front, side and back PNGs, and a prompt for image-to-3D."

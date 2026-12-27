@@ -90,3 +90,11 @@ inconsistent loudness.
   assets/last_protocol/build.py) instead of a fixed key.
 - Very short clinks/ticks (< 0.25 s, sfx) read only -22..-24 LUFS-M at -1 dBTP; set their foley target there.
 - Throughput: with a second sa3-generate process sharing the GPU, each call took ~12-16 s (model load per call).
+
+## Lessons from Scrap County (vehicle set, 2026-12)
+- small-sfx at 2-3 s gave steady noise for steel barrel, tyre stack, windshield, barn wall, "car crash" and nitro prompts, but good single
+  events for heavy crash, wood fence, sign, plastic, suspension landing. medium was the safe choice for all metal and glass.
+- "Constant" skids, scrapes and gravel rolls still swell and drop out on medium (padding 6). Rebuild them with circular granular
+  overlap-add of the loud steady windows (`grains()` in assets/scrap_county/build.py) instead of make_loop.
+- Engine prompts always rev or drift: synthesise fixed-rpm loops (assets/scrap_county/engine.py).
+- medium country punk at 112 / 168 BPM held tempo (within 0.05 BPM) and mostly held E minor; picking the wrap by spectral similarity gave clean seams.

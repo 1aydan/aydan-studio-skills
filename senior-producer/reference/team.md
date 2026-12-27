@@ -12,6 +12,11 @@ for one production item so files are easy to find.
   (-> modeler), clips + events (-> animator), sounds (-> sound designer), spec (-> gameplay engineer).
 - **Gate:** the user agrees the spec before art and code start; later, playtest feedback comes back here.
 
+## senior-concept-ui-artist (concept art and game UI)
+- **Takes** the design brief, target camera or viewport, style references, scale, pose and required states.
+- **Delivers** art in `senior-concept-ui-artist/assets/<slug>/`. Send the individual PNGs, `views.json` and model notes to the modeler or use the actual view directions for a multi-view request. Give UI assets, anchors and states to the gameplay engineer.
+- **Review** the combined turnaround or in-context UI before dependent work. Keep presentation sheets separate from single-image inputs.
+
 ## senior-modeler (Blender + MCP)
 - **Takes:** style, textures (baked PBR / palette / none), asset type, target engine, real size, character pose
   (T/A), concept images, or an existing model to fix (incl. a Tripo/Meshy import).

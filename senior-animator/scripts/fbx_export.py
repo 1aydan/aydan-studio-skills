@@ -16,6 +16,7 @@ DEFAULT_OPTS = dict(
     use_optimize_for_game_engine=True, use_ignore_armature_node=True,
     primary_bone_axis='Y', secondary_bone_axis='X',
     use_tangents=True, use_triangulate=False,
+    use_unroll_filter=True,   # continuous Euler curves: no +-180 flips for engines that interpolate between keys
     check_existing=False,
 )
 BUILTIN_OPTS = dict(          # Blender FBX: deform bones only, no leaf bones, Y-primary bones like Better FBX

@@ -20,6 +20,13 @@ or `senior-producer/local.json` (`{"tripo_api_key": "...", "meshy_api_key": "...
 Typical flow: "make a playable dragon knight boss for my Unreal project, with sounds" (senior-producer: intake ->
 designer boss spec + tuning + build lists -> plan -> modeler r01 review -> model -> animator reel -> sound audition -> gameplay hookup -> delivery summary).
 
+### Concept art and UI
+| Skill | What it does |
+|---|---|
+| [senior-concept-ui-artist](senior-concept-ui-artist/) | Creates game concept art, character and creature sheets, environments, vehicles, props, weapons, menus, HUDs and icon kits. Prepares matched PNGs for image-to-3D and state specifications for UI implementation. |
+
+Use an image generator for original raster art. The optional turnaround exporter uses Windows PowerShell and System.Drawing. Keep the approved master alongside the exports.
+
 ### Blender
 | Skill | What it does |
 |---|---|
@@ -86,6 +93,14 @@ telegraph timings, a tuning table, and the clips and sounds we'll need.
 ```
 It asks only what is open, writes the spec in `design.md`, checks time-to-kill with `tuning.py`, and ends with
 build lists the producer can route.
+
+**Design a character or a screen (senior-concept-ui-artist)**
+```
+Create an original scrapyard racer in a relaxed A-pose for image-to-3D.
+Give me the clean combined sheet, matching front, left profile and back
+PNGs, plus the model prompt. Design a driver-select screen in the same
+style with controller focus, selected and locked states.
+```
 
 **Model from concept art (senior-modeler)**
 ```

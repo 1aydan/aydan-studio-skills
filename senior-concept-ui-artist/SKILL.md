@@ -1,6 +1,6 @@
 ---
 name: senior-concept-ui-artist
-description: Design and generate game concept art and UI assets. Use for character or creature turnarounds, image-to-3D reference packs, environment keys, props, vehicles, weapons, menu mockups, HUDs, component kits, icons and visual design reviews. Includes brief refinement, matched view exports and handoff to a modeler or UI engineer.
+description: Design and generate game concept art and UI assets. Use for character or creature turnarounds, image-to-3D reference packs, environment keys, props, vehicles, weapons, menu mockups, HUDs, UI toolkits, component kits, icons and visual design reviews. Includes brief refinement, matched view exports and handoff to a modeler or UI engineer.
 ---
 
 # Senior Concept & UI Artist
@@ -22,6 +22,7 @@ Read the relevant file under `reference/asset_types/`. Combine guides only where
 | Handheld weapon or shield | [Weapon](reference/asset_types/weapon.md) | Profile, sections, grip and attachments |
 | Car, ship, mountable machine | [Vehicle](reference/asset_types/vehicle.md) | Aligned views and moving components |
 | Menu, inventory, dialogue, UI components | [UI screens](reference/asset_types/ui.md) | Mockup, interactive states and implementation specs |
+| UI toolkits, including HUD and menu kits | [Toolkit exports](reference/asset_types/ui.md#required-ui-toolkit-exports) | A separate transparent PNG for every state and one combined PNG showing all states |
 | In-game overlay, reticle, gauges | [HUD](reference/asset_types/hud.md) | In-context tests and isolated overlay elements |
 | Icon set, badges, input glyphs | [Icons](reference/asset_types/icons.md) | Size-tested singles and indexed preview |
 
@@ -32,7 +33,8 @@ Read the relevant file under `reference/asset_types/`. Combine guides only where
 3. Use the host's image generator for painted or rendered art. Use native design tools or editable vector/layout files for exact geometry, type, repeated symbols and interactive states. Write the final generation prompt and reference roles beside the art. If a tool is unavailable, identify the missing output honestly.
 4. Inspect the actual result at intended size and close up. Check the type guide's failure cases. Fix failed views or states before packaging. Make targeted revisions with the accepted image as an anchor. Save new attempts as `source/r02.png` and so on. Recheck related views, icons and states after a change.
 5. For a 3D-bound character, follow [turnaround export](reference/turnaround.md). Deliver `combined.png`, `front.png`, `side.png`, `back.png`, direction metadata and a short model prompt. Keep review graphics out of the model inputs. For other assets match the export to the receiver and the relevant guide.
-6. Show the result and give usable file paths, prompt, chosen assumptions, unresolved discrepancies and checks actually performed. Keep implementation and third-party uploads separate from an art request.
+6. For every UI toolkit, verify that the planned states, individual PNGs and combined PNG match before delivery. Provide links to the combined PNG and the individual files or their archive.
+7. Show the result and give usable file paths, prompt, chosen assumptions, unresolved discrepancies and checks actually performed. Keep implementation and third-party uploads separate from an art request.
 
 ## Hand off
 

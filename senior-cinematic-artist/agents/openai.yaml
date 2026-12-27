@@ -1,0 +1,4 @@
+interface:
+  display_name: "Senior Cinematic Artist"
+  short_description: "Direct game cutscenes, trailers and Blender cinematics"
+  default_prompt: "Use $senior-cinematic-artist to stage an eight-second boss reveal in Blender, preview the cut and match the final frame to the gameplay camera."

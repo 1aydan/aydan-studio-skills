@@ -41,6 +41,13 @@ Typical flow: "model this concept as a stylized game character" (senior-modeler:
 overlay -> model passes -> UVs/textures -> QA -> export -> present -> handoff), then "animate it" (senior-animator:
 reads the handoff, asks style, engine and clips -> rig -> clips -> QA -> reel -> export).
 
+### Cinematics
+| Skill | What it does |
+|---|---|
+| [senior-cinematic-artist](senior-cinematic-artist/) | Directs game cutscenes, trailers and reveals from boards and timed blocking through camera animation, lighting, editing and review. Builds editable Blender camera cuts, exports a shot and cue sheet, checks rendered movies and plans the return to gameplay. |
+
+The timing tool uses Python 3.8+ with the standard library. The optional camera builder runs in background Blender on a saved scene. Use FFmpeg for preview encoding and ffprobe for movie checks.
+
 ### Audio
 | Skill | What it does |
 |---|---|
@@ -122,6 +129,14 @@ all the clips in one video.
 ```
 It reads the handoff notes, asks for the animation style and anything still open (weapon, root motion, layered
 attacks), then rigs, animates, QA-checks, renders the reel and exports `SK_` + one `A_` FBX per clip.
+
+**Direct a cutscene (senior-cinematic-artist)**
+```
+Use the arena scene and the animator's entrance clip to make an eight-second
+boss reveal. Show the gate buckle before we see the boss. Match the final
+view to the player's camera. Deliver an editable Blender scene, a preview,
+the impact cues and the skip behavior for the gameplay engineer.
+```
 
 **Sound effects (senior-sound-designer)**
 ```

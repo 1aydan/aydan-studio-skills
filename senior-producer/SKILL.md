@@ -67,6 +67,7 @@ Typical chains (read `reference/team.md` for the exact handoffs):
 - **Character:** concept -> modeler (blockout r01 -> model -> surface -> export -> animator handoff) -> animator
   (rig -> clips -> reel -> export) -> gameplay engineer (import, anim BP/controller, events -> gameplay).
 - **Prop / environment piece:** modeler (or service + modeler cleanup) -> export -> gameplay hookup if interactive.
+- **Cinematic.** Give senior-cinematic-artist the scene, performances, story beats and target timing. Use the timed preview to coordinate animation and sound. For a playable cutscene, pass the camera bindings, cues and exit states to the gameplay engineer.
 - **Sound:** sound designer runs alongside art from the start; it needs only the brief and the event list
   (animator events such as `Hit`, `Footstep` name the sounds to make).
 Show the plan as a short table and the first milestone, then start. Re-plan in place when scope changes.
@@ -100,6 +101,7 @@ Show each skill's own review artifact rather than describing it:
 | Final model | modeler present pack / turntable |
 | Service draft | the downloaded thumbnail/renders + a modeler `snapshot()` after import |
 | Animation | animator reel `<Char>_reel.mp4` |
+| Cinematic | timed preview with shot IDs and cue sheet, then the clean cut or in-engine transition |
 | Sound | sound designer `review/audition.html` (the user must listen - the agent cannot hear) |
 | Gameplay | files changed + playtest steps from the gameplay engineer |
 Log each review in production.md (date, what was shown, decision, follow-ups) and route feedback back to the owning

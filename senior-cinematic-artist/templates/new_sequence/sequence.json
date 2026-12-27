@@ -1,0 +1,36 @@
+{
+  "fps": 24,
+  "size": [1280, 720],
+  "shots": [
+    {
+      "id": "SH010", "start": 1, "end": 48, "fstop": 0.85,
+      "beat": "Find the dormant beacon between the pillars. Follow the first turn of the ring.",
+      "keys": [
+        {"frame": 1,  "eye": [-3.7, -6.9, 2.45], "aim": [0.32, 0, 1.64], "mm": 42},
+        {"frame": 48, "eye": [-2.6, -6.1, 2.05], "aim": [0.12, 0, 1.66], "mm": 42}
+      ]
+    },
+    {
+      "id": "SH020", "start": 49, "end": 84, "fstop": 1.25,
+      "beat": "The brass teeth separate. Hold on the first light inside the cage.",
+      "keys": [
+        {"frame": 49, "eye": [-0.74, -2.35, 1.38], "aim": [0, -0.14, 1.74], "mm": 57},
+        {"frame": 84, "eye": [-0.20, -2.12, 1.5], "aim": [0, -0.14, 1.77], "mm": 57}
+      ]
+    },
+    {
+      "id": "SH030", "start": 85, "end": 144, "fstop": 0.85,
+      "beat": "Reveal the full signal as it climbs out of the chamber. Leave room above the lens.",
+      "keys": [
+        {"frame": 85,  "eye": [0.2, -4.54, 1.28], "aim": [0, 0, 1.77], "mm": 40},
+        {"frame": 132, "eye": [1.85, -6.1, 1.5],  "aim": [0, 0, 2.07], "mm": 40},
+        {"frame": 144, "eye": [1.85, -6.1, 1.5],  "aim": [0, 0, 2.07], "mm": 40}
+      ]
+    }
+  ],
+  "cues": [
+    {"frame": 30, "event": "Latch", "note": "First movement of the brass ring"},
+    {"frame": 69, "event": "Ignite", "note": "Light catches on the glass"},
+    {"frame": 93, "event": "Signal", "note": "Beam clears the top collar"}
+  ]
+}

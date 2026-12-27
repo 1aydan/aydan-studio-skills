@@ -33,6 +33,11 @@ for one production item so files are easy to find.
   footsteps...).
 - **Gate:** the reel.
 
+## senior-cinematic-artist (shot direction, editorial and Blender cameras)
+- **Takes** the story change, delivery format and duration, existing set, actor clips and events, sound and any required gameplay views.
+- **Delivers** the requested boards, animatic, editable sequence or finished cut under `senior-cinematic-artist/assets/<slug>/` or in the target project. Share shot IDs and cue timings with animation and sound. Send camera bindings, entry, skip and exit behavior to the gameplay engineer.
+- **Review** the timed cut before polish. For an interactive scene, verify the transition to player control separately.
+
 ## senior-sound-designer (Python + ffmpeg + Stable Audio 3, no Blender)
 - **Takes:** the list of sounds (often the animator's events + UI/ambience), style, length, variations, format.
 - **Delivers:** `senior-sound-designer/assets/<slug>/export/` named WAVs (`SFX_<Name>_01.wav`), `review/audition.html`.

@@ -54,8 +54,11 @@ Default split: C++ base classes for systems and rules, Blueprint subclasses for 
 **Headers and API**
 - `#pragma once`; include what you use (IWYU), forward-declare in headers, `.generated.h` last include.
 - `Public/` for headers other modules use, `Private/` for the rest; prefer `PrivateDependencyModuleNames`.
-- No `using namespace` at global scope (breaks unity builds). Reflected types (`UCLASS`...) can't be in namespaces;
-  non-reflected helpers go in `UE::<Area>` / `...::Private`.
+- No `using namespace` at global scope (breaks unity builds). Reflected types (`UCLASS`...) can't be in namespaces.
+- **No anonymous namespaces and no file-local free functions in `.cpp` files.** Helpers are member functions declared
+  in the class header: private, `const` when they don't mutate, `static` when they use no instance state. File-local
+  constants become `static constexpr` members. Helpers shared by several classes are static members of a function
+  library or a plain `F` struct.
 - No bool flag params - use an enum (`ESpawnFlags`) unless the bool is the whole state (`SetEnabled(bool)`).
   Long parameter lists -> a params struct. Pass UObjects by pointer and handle null.
 - Comments explain why; JavaDoc-style `/** */` on public declarations (`@param`, `@return` only when useful).
@@ -203,6 +206,7 @@ component BP, `BI_` interface, `DT_` data table, `CT_` curve table, `E_` enum, `
 
 ## Review checklist
 - [ ] prefixes, `b` bools, verb/question function names, `TEXT()`, sized types, tabs + braces on new lines
+- [ ] no anonymous namespaces or file-local free functions in `.cpp` files; helpers are member functions
 - [ ] logic in the right framework class (server rules in GameMode, shared state in GameState/PlayerState)
 - [ ] UObject refs: `UPROPERTY TObjectPtr` members, weak for non-owning, soft for optional content
 - [ ] tunables `EditDefaultsOnly` with category, clamps, units; no hard-coded asset paths

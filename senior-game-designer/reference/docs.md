@@ -36,11 +36,15 @@ What result changes what | Results + decisions (filled after).
 **Clips + events -> senior-animator**
 | Clip | Loop | Length / timing (from spec) | Events (name @ phase) | Root motion / in place |
 
+**Visual cues -> senior-vfx-artist**
+| Effect | Player signal | Event and timing | Footprint or anchor | Art, scale and camera |
+|---|---|---|---|---|
+
 **Sounds -> senior-sound-designer**
 | Name (SFX_...) | Trigger (event / UI state) | Feel | Length | Variations |
 
 **Spec -> senior-gameplay-engineer**
 The feature spec itself: rules, states, edge cases and the tuning table (every value designer-tunable).
 
-Event names are the contract between clips, sounds and code - pick them once (`Hit`, `Footstep_L`, `Cast_Release`)
+Event names are the contract between clips, VFX, sounds and code - pick them once (`Hit`, `Footstep_L`, `Cast_Release`)
 and use them everywhere.

@@ -16,7 +16,8 @@
 |---|---|---|---|---|---|---|
 
 ## Shared names
-- Events (clips -> sounds -> code):
+- Events (clips -> VFX peaks -> sounds -> code):
+- VFX artwork, channel mapping and preview. Track any explicitly requested engine implementation separately.
 - Files: SM_ / SK_ / A_ / T_ / SFX_
 
 ## Service spend

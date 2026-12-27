@@ -54,6 +54,8 @@ emotion, duration, intensity, frequency of play (-> variation count), positional
 one-shot, engine + format. Defaults when unstated: WAV 48 kHz 24-bit, `SFX_<Name>_NN.wav`, 3 variations, house
 loudness from `delivery.md`. Ask with `AskUserQuestion` only for choices that change the work (engine conventions,
 loop vs one-shot when ambiguous, a reference sound). Write the brief to `assets/<slug>/notes.md`.
+For synchronized effects, share event names, impact offsets and tail timing with **senior-vfx-artist**.
+Use the marked contact or release time even when a visual buildup starts earlier.
 
 ## 2. Sound concept
 Split each sound into components - **attack / impact / body / texture / tail** - and decide per component:

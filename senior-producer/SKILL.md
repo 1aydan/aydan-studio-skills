@@ -1,6 +1,6 @@
 ---
 name: senior-producer
-description: Game-dev producer and single point of contact for the senior skill team - turns a request ("make me a playable dragon knight boss", "a stylized tavern prop pack with sounds") into a production plan, then runs it by routing each task to the right sibling skill (senior-game-designer, senior-modeler, senior-animator, senior-sound-designer, senior-gameplay-engineer), carrying handoffs between them, gating reviews with the user, tracking status in one production.md, and integrating the finished pieces. Also runs external 3D generation services - Tripo3D and Meshy (text-to-3D, image/multi-view-to-3D, retexture, remesh, auto-rig, animation) - through a stdlib client with cost estimates, an explicit spend confirmation, balance checks and automatic download. Use whenever a request spans more than one discipline (model + animate, asset + sound, asset + gameplay hookup), when the user asks for a plan, status, schedule or "what's next", when they want to coordinate or hand off between skills, or when they mention Tripo, Meshy, AI-generated 3D models or quick placeholder meshes - even if they never say "producer".
+description: Plan, coordinate, review and track game development across the senior skills. Route design, concept and UI, modeling, animation, VFX art, cinematics, sound and gameplay engineering. Carry handoffs, review milestones with the user, update production.md and integrate requested deliverables. Use for multidisciplinary builds, plans, schedules, status, next steps or team handoffs. Also handle Tripo3D and Meshy requests for AI-generated 3D models and placeholder meshes, including text or image to 3D, multiview, retexture, remesh, auto-rig and animation, with credit estimates, explicit spend confirmation, balance checks and download.
 ---
 
 # Senior Producer - intake -> plan -> route -> review gates -> integrate -> deliver
@@ -61,12 +61,16 @@ Copy `templates/new_production/production.md`. Fill the brief (all intake answer
 per task with owner skill, inputs, outputs, depends-on, status (todo / doing / review / done / blocked).
 Typical chains (read `reference/team.md` for the exact handoffs):
 - **Design first** when the request is an idea, a feature or a balance question rather than a known asset list:
-  senior-game-designer writes the spec + tuning table and the build lists (assets, clips + events, sounds), and
+  senior-game-designer writes the spec + tuning table and the build lists (assets, clips + events, VFX, sounds), and
   those lists become the task board. Skip it when the user already gave a concrete list.
 - **Concept art or UI:** route original designs and turnaround requests to senior-concept-ui-artist. Pass clean views to the modeler or send UI assets and state notes to the gameplay engineer. Reuse supplied art when it already answers the brief.
 - **Character:** concept -> modeler (blockout r01 -> model -> surface -> export -> animator handoff) -> animator
   (rig -> clips -> reel -> export) -> gameplay engineer (import, anim BP/controller, events -> gameplay).
 - **Prop / environment piece:** modeler (or service + modeler cleanup) -> export -> gameplay hookup if interactive.
+- **VFX artwork** goes to senior-vfx-artist for particle masks, animated sheets, ramps and distortion maps.
+  Share the art direction, event frames, target size and any channel requirements. A named engine is a delivery
+  target. Add a separate engine task only if the user requests implementation, such as a working Niagara system.
+  Keep that effect's visuals with the VFX artist and any requested gameplay trigger with the gameplay engineer.
 - **Cinematic.** Give senior-cinematic-artist the scene, performances, story beats and target timing. Use the timed preview to coordinate animation and sound. For a playable cutscene, pass the camera bindings, cues and exit states to the gameplay engineer.
 - **Sound:** sound designer runs alongside art from the start; it needs only the brief and the event list
   (animator events such as `Hit`, `Footstep` name the sounds to make).
@@ -101,6 +105,7 @@ Show each skill's own review artifact rather than describing it:
 | Final model | modeler present pack / turntable |
 | Service draft | the downloaded thumbnail/renders + a modeler `snapshot()` after import |
 | Animation | animator reel `<Char>_reel.mp4` |
+| VFX | clean textures, playback or tile preview and channel settings. Review the native effect only when requested. |
 | Cinematic | timed preview with shot IDs and cue sheet, then the clean cut or in-engine transition |
 | Sound | sound designer `review/audition.html` (the user must listen - the agent cannot hear) |
 | Gameplay | files changed + playtest steps from the gameplay engineer |
@@ -109,8 +114,8 @@ skill in its own terms ("part 7 thinner" goes to the modeler, "snappier attack" 
 
 ## 6. Integrate and deliver
 - Check the handoffs line up: names (SM_/SK_/A_/SFX_), scale, facing/axes, skeleton naming for the engine, event
-  names shared by animator clips, sounds and gameplay code.
-- With an engine project: have the gameplay engineer import/hook up and give playtest steps.
+  names shared by animator clips, VFX peaks, sounds and gameplay code.
+- For requested project integration, have the gameplay engineer hook up the agreed assets and give playtest steps.
 - Finish with a delivery summary in production.md and in chat: every deliverable with its path, what was reviewed,
   open issues, credits spent on services, and the next sensible step (if any).
 

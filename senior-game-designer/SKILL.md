@@ -1,6 +1,6 @@
 ---
 name: senior-game-designer
-description: Senior game designer - turns an idea into a design the team can build and the player will enjoy. Game concepts and one-pagers (player fantasy, pillars, core loop), feature and system specs (rules, states, edge cases, feedback), combat and abilities, enemies and encounters, progression, economy and rewards, level and encounter beats, onboarding and difficulty, UI/UX flow, and design reviews of existing games or features. Backs every number with intent and checks it with a stdlib tuning tool (progression curves, DPS / hits-to-kill / time-to-kill matrices, economy pacing), writes short design docs, and produces build lists for the other skills (assets for senior-modeler, clips and events for senior-animator, sounds for senior-sound-designer, spec and tuning table for senior-gameplay-engineer) that senior-producer routes. Also writes playtest plans and iterates from feedback. Use for any game design question or task - "design a dash", "what should the boss do", "balance these weapons", "XP curve", "is this loop fun", "write a GDD / one-pager / spec", "review my game's design" - even if the user never says "game designer".
+description: Design and review game concepts, one-pagers, GDDs, player fantasy, pillars, loops, features, mechanics, abilities, combat, enemies, bosses, levels, encounters, progression, rewards, economy, difficulty, onboarding and UI flow. Specify states, rules, edge cases and feedback. Balance weapons and XP curves with tuning.py, checking DPS, hits to kill, time to kill and economy pacing. Produce playtest plans and iterate from feedback. Give senior-producer build lists for models, animation clips and events, VFX artwork, sound and gameplay code with tuning tables. Use for game design questions such as whether a loop is fun, how a dash works or what a boss should do.
 ---
 
 # Senior Game Designer - understand -> frame -> design -> numbers -> spec + build lists -> playtest
@@ -86,6 +86,7 @@ End every buildable design with the lists the other skills need, using shared na
 - **Assets** -> senior-modeler (name, type, size, style notes, priority) - or a Tripo/Meshy route via the producer.
 - **Clips + events** -> senior-animator (clip, loop?, length/timing from the spec, events like `Hit` at the active
   frame).
+- **Visual cues** -> senior-vfx-artist (signal, event, footprint, timing, camera and any required masks or sheets).
 - **Sounds** -> senior-sound-designer (`SFX_` names tied to events and UI states, variations, length).
 - **Spec + tuning table** -> senior-gameplay-engineer (rules, states, edge cases, every tunable with unit/default/range).
 With senior-producer installed, give the lists to it to plan and route; otherwise list them for the user.
@@ -101,5 +102,5 @@ With senior-producer installed, give the lists to it to plan and route; otherwis
 - [ ] fantasy, pillars, loops (for concepts / big features)
 - [ ] spec: rules, states, timings, feedback, edge cases, out of scope
 - [ ] every number has unit, default, range, intent; checked with tuning.py where it matters
-- [ ] build lists for modeler / animator / sound / gameplay (or routed via the producer)
+- [ ] build lists for modeler / animator / VFX / sound / gameplay (or routed via the producer)
 - [ ] playtest plan; changes logged in design.md

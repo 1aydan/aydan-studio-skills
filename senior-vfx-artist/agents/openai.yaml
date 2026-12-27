@@ -1,0 +1,4 @@
+interface:
+  display_name: "Senior VFX Artist"
+  short_description: "Create alpha masks, VFX flipbooks and particle textures"
+  default_prompt: "Use $senior-vfx-artist to make a stylized ember burst with a tintable alpha mask, a 4 by 4 transparent flipbook, a playback preview and export settings."

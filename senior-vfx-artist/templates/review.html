@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>VFX texture review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#15171d;color:#f3f4f8;font:15px/1.5 system-ui,sans-serif;color-scheme:dark}
+main{margin:auto;max-width:1180px;padding:3.5vh 4vw}header,nav,footer,.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+header{margin-bottom:24px;justify-content:space-between}strong{font-size:21px;letter-spacing:-.5px}
+small,output{color:#b4bcca;font:13px/1.5 Consolas,monospace}header small{letter-spacing:2px;color:#85ebc5}
+section{display:grid;grid-template-columns:minmax(210px,27%) 1fr;gap:26px}
+aside{max-height:78vh;overflow:auto;padding-right:6px}article{min-width:0}
+button,select,a{font:inherit;font-size:14px;background:#242730;color:inherit;cursor:pointer;border:1px solid #363942;border-radius:6px;padding:8px 13px;text-decoration:none}
+button:hover,select:hover,a:hover{border-color:#a4aaba}
+button[aria-pressed=true],#play{color:#10251f;background:#88e9c8;border-color:transparent}
+aside button{width:100%;display:flex;align-items:center;gap:12px;text-align:left;margin-bottom:6px;padding:7px;border-color:transparent;background:none}
+aside button[aria-pressed=true]{background:#213c38;color:#a2f9da;border-color:#47796b}
+aside canvas{width:52px;height:52px;object-fit:contain;background:#090b10;border-radius:4px}
+aside span,h1{overflow-wrap:anywhere}h1{font-size:24px;font-weight:600;letter-spacing:-.6px;margin:0 0 4px}
+#stage{display:grid;grid-template: max-content / max-content;place-content:safe center;height:clamp(260px,51vh,590px);margin:16px 0;border-radius:10px;overflow:auto;background-color:#090b10}
+#stage.check{background-color:#434753;background-image:conic-gradient(#333641 25%,transparent 0 50%,#333641 0 75%,transparent 0);background-size:24px 24px}
+#stage canvas{display:block}
+.bar{margin-bottom:15px}input{flex:1;min-width:72px;accent-color:#88e9c8}#play{min-width:85px;font-weight:600}
+footer{border-top:1px solid #343742;margin-top:20px;padding-top:13px}footer small{flex:1}
+[hidden]{display:none!important}
+@media(max-width:720px){section{display:flex;flex-direction:column;gap:14px}aside{display:flex;max-width:100%;overflow-x:auto}aside button{min-width:135px;max-width:200px;flex-direction:column;gap:2px}aside canvas{width:40px;height:40px}header{margin-bottom:10px}#stage{height:38vh}h1{font-size:20px}}
+</style>
+<main>
+<header><strong>VFX texture review</strong><small id="total"></small></header>
+<section>
+<aside id="list" aria-label="Textures"></aside>
+<article>
+<h1 id="name"></h1><small id="detail"></small>
+<div id="stage"><canvas id="picture" aria-label="Selected texture"></canvas></div>
+<div class="bar" id="transport"><button id="play">Play</button><input aria-label="Frame" id="frame" type="range" min="0" value="0"><output id="counter"></output>
+<select id="speed" aria-label="Playback speed"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></div>
+<nav>
+<button id="sheet">Full sheet</button><button id="repeat">Tile 3 × 3</button>
+<select id="channel" aria-label="Channel view"></select>
+<select id="bg" aria-label="Background"><option value="#090b10">Dark</option><option value="#777b84">Gray</option><option value="#f5f3ed">Light</option><option value="check">Checker</option></select>
+<select id="scale" aria-label="Display size"><option value="0">Fit view</option><option value="1">Actual size</option><option value=".5">Half size</option><option value=".25">Quarter size</option></select>
+</nav>
+<footer><small id="usage"></small><a id="json">Settings</a><a id="png">Save PNG</a></footer>
+</article>
+</section>
+</main>
+<script>
+const items = /*DATA*/;
+const el = id => document.getElementById(id);
+let active, meta, index, playing, view, start;
+const buttons = [];
+function crop(ctx,asset,n,x,y,w,h){
+  const m=asset.meta, sx=(n%m.columns)*m.cell_size[0]+m.gutter, sy=Math.floor(n/m.columns)*m.cell_size[1]+m.gutter;
+  ctx.drawImage(asset.image,sx,sy,...m.frame_size,x,y,w,h);
+}
+function sizing(){
+  const c=el("picture"), s=Number(el("scale").value);
+  const stage=el("stage"), box=stage.getBoundingClientRect();
+  const ratio=s || Math.min(box.width/c.width,box.height/c.height);
+  c.style.width=Math.floor(c.width*ratio)+"px";c.style.height=Math.floor(c.height*ratio)+"px";
+  stage.scrollLeft=(stage.scrollWidth-stage.clientWidth)/2;
+  stage.scrollTop=(stage.scrollHeight-stage.clientHeight)/2;
+}
+function draw(){
+  const c=el("picture"), t=view==="tile"?3:1;
+  const [w,h]=view==="sheet"?meta.size:meta.frame_size;
+  if(c.width!==w*t || c.height!==h*t){c.width=w*t;c.height=h*t}
+  const ctx=c.getContext("2d");
+  ctx.clearRect(0,0,c.width,c.height);
+  if(active.image.naturalWidth){
+    if(view==="sheet")ctx.drawImage(active.image,0,0);
+    else for(let y=0;y<t;y++)for(let x=0;x<t;x++)crop(ctx,active,index,x*w,y*h,w,h);
+  }
+  const channel=el("channel").value;
+  if(channel!=="original"){
+    const pixels=ctx.getImageData(0,0,c.width,c.height), d=pixels.data;
+    const offset=Number(channel);
+    for(let i=0;i<d.length;i+=4){
+      if(channel==="opacity"){
+        d[i+3]=d[i];d[i]=d[i+1]=d[i+2]=255;
+      }else{
+        d[i]=d[i+1]=d[i+2]=d[i+offset];d[i+3]=255;
+      }
+    }
+    ctx.putImageData(pixels,0,0);
+  }
+  el("frame").value=index; el("counter").textContent="Cell "+index+" / "+(meta.frames-1);
+}
+function run(on){
+  playing=on && meta.frames>1 && view==="single";
+  start=performance.now()-index*1000/(meta.fps*Number(el("speed").value)||1);
+  el("play").textContent=playing?"Pause":"Play";
+}
+function show(mode){
+  view=mode;
+  el("transport").hidden=meta.frames===1 || mode!=="single";
+  el("sheet").setAttribute("aria-pressed",mode==="sheet");
+  el("repeat").setAttribute("aria-pressed",mode==="tile");
+  run(false);draw();sizing();
+}
+function select(i){
+  active=items[i];meta=active.meta;index=0;
+  buttons.forEach((b,j)=>b.setAttribute("aria-pressed",j===i));
+  el("name").textContent=meta.file;
+  el("detail").textContent=meta.size.join(" × ")+" px   ·   "+meta.mode+(meta.frames>1?
+    "   ·   "+meta.columns+" × "+meta.rows+" grid   ·   "+meta.fps+" fps   ·   "+meta.seconds.toFixed(3)+" s   ·   "+(meta.loop?"Loop":"One-shot"):"");
+  el("usage").textContent=({alpha:"Tintable · white RGB, straight alpha",gray:"Grayscale · sample red",color:"Color · straight alpha",rg:"Distortion · RG data",channels:"Packed data · inspect channels separately",ramp:"Color ramp · left to right",rgba:"RGBA · straight alpha",rgb:"RGB"})[meta.semantic];
+  el("sheet").hidden=meta.frames===1;el("repeat").hidden=!meta.tileable;
+  const channel=el("channel");
+  channel.replaceChildren(new Option("Original","original"));
+  if(meta.mode==="RGBA")channel.add(new Option("Alpha mask","3"));
+  if(meta.mode==="L")channel.add(new Option("Use as alpha","opacity"));
+  if(meta.mode==="RGB")["Red","Green","Blue"].forEach((name,i)=>channel.add(new Option(name,String(i))));
+  el("frame").max=meta.frames-1;
+  el("png").href=active.src;el("png").download=meta.file;
+  el("json").href="data:application/json;charset=utf-8,"+encodeURIComponent(JSON.stringify(meta,null,2));
+  el("json").download=meta.file.slice(0,-4)+".json";
+  show("single");
+  run(!matchMedia("(prefers-reduced-motion: reduce)").matches);
+}
+el("total").textContent=items.length+" TEXTURE"+(items.length===1?"":"S");
+items.forEach((a,i)=>{
+  const b=document.createElement("button"), c=document.createElement("canvas"), title=document.createElement("span");
+  const [w,h]=a.meta.frame_size;c.width=112;c.height=Math.max(1,Math.round(112*h/w));
+  title.textContent=a.meta.file.slice(0,-4).replaceAll("_"," ");b.append(c,title);el("list").append(b);
+  buttons.push(b);b.onclick=()=>select(i);
+  a.image=new Image();a.image.onload=()=>{
+    crop(c.getContext("2d"),a,Math.floor(a.meta.frames*.31),0,0,c.width,c.height);
+    if(a===active)draw();
+  };a.image.src=a.src;
+});
+el("play").onclick=()=>run(!playing);
+el("frame").oninput=()=>{run(false);index=Number(el("frame").value);draw()};
+el("speed").onchange=()=>run(playing);
+el("bg").onchange=()=>{
+  const bg=el("bg").value;el("stage").className=bg==="check"?"check":"";
+  el("stage").style.backgroundColor=bg==="check"?"":bg;
+};
+el("sheet").onclick=()=>show(view==="sheet"?"single":"sheet");
+el("repeat").onclick=()=>show(view==="tile"?"single":"tile");
+el("scale").onchange=sizing;
+el("channel").onchange=draw;
+window.addEventListener("resize",sizing);
+function tick(now){
+  if(playing){
+    const elapsed=Math.max(0,now-start)/1000*Number(el("speed").value);
+    const phase=elapsed%(meta.seconds+(meta.loop?0:0.36));
+    const next=Math.min(meta.frames-1,Math.floor(phase*meta.fps));
+    if(next!==index){index=next;draw()}
+  }
+  requestAnimationFrame(tick);
+}
+select(0);requestAnimationFrame(tick);
+</script>
+</html>

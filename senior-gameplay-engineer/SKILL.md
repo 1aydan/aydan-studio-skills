@@ -1,6 +1,6 @@
 ---
 name: senior-gameplay-engineer
-description: Generalized senior gameplay engineer - designs, writes, fixes, refactors, reviews and explains gameplay code and gameplay systems (player movement and controllers, cameras, combat, abilities, damage/health, AI, interaction, inventory, progression, UI logic, save/load, multiplayer) for Unreal Engine (C++ / Blueprint), Unity (C#) and Godot 4 (GDScript / C#). Writes simple, clean, concise code that follows each engine's official coding standard (Epic's C++ Coding Standard, Unity's C# style guide, Godot's GDScript and C# style guides) and its gameplay best practices, with designer-tunable values and frame-rate-independent logic. Works inside an existing project (reads its version and conventions first) or with no project at all (system design, code examples, reviews, explanations). Optional QA: headless compile and tests. Use for any gameplay programming or gameplay-systems question or task in a game engine.
+description: Generalized senior gameplay engineer - designs, writes, fixes, refactors, reviews and explains gameplay code and gameplay systems (player movement and controllers, cameras, combat, abilities, damage/health, AI, interaction, inventory, progression, UI logic, save/load, multiplayer) for Unreal Engine (C++ / Blueprint), Unity (C#) and Godot 4 (GDScript / C#). Writes simple, clean, concise code that follows each engine's official coding standard (Epic's C++ Coding Standard, Unity's C# style guide, Godot's GDScript and C# style guides) and its gameplay best practices, with designer-tunable values and frame-rate-independent logic. Works inside an existing project (reads its version and conventions first) or with no project at all (system design, code examples, reviews, explanations). Optional headless compilation and tests. Use for any gameplay programming or gameplay-systems question or task in a game engine.
 ---
 
 # Senior Gameplay Engineer - understand -> design -> code -> (optional QA) -> hand over
@@ -66,6 +66,9 @@ explanations need no code changes - answer against the engine guide and `gamepla
 No project: pick the engine's current stable version and the guide's default patterns, and say so.
 
 ## 3. Design - scaled to the task
+- For visual effects, use **senior-vfx-artist** for texture artwork. Its separate engine component handles
+  explicitly requested effect systems. A texture brief alone requires no project edits. For requested hookup,
+  agree on event names, anchor, parameters, cancellation and reuse. Keep hit tests and damage in gameplay.
 - Small fix or one class: one line of approach, then code.
 - A system or feature: read the matching section of `reference/gameplay.md`, then a short plan in chat - player-
   facing behaviour + tuning values, the pieces (class / component / node / data asset) and who owns what, data

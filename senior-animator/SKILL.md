@@ -1,6 +1,6 @@
 ---
 name: senior-animator
-description: Model-agnostic senior game-animator pipeline in Blender via the Blender MCP server - for ANY skinned character (biped, quadruped, winged, hovering pet, props, any facing axis or bone naming): analyze the skeleton, generate and refine an animator control rig (character-relative CTRL bones, FK/IK, space switches, custom shapes, sidebar panel) without changing the game skeleton, name the skeleton for the target engine (Unreal 5, Unreal 4, Unity, Godot or Generic), author stylized clips as pose-to-pose keys with baked spring follow-through, collision-aware secondary and limb-driven follow, review with a render camera rig and contact sheets, run automated QA (loop seams, ground contact, self-intersection), review everything in one labelled reel video, and export engine-ready FBX (Better FBX when installed, else Blender's FBX; skeletal mesh first, then one FBX per animation, deform bones only). Picks up characters handed off by the senior-modeler skill. Use when asked to rig, animate, or export character/creature/pet animations from Blender for a game engine.
+description: Rig, animate, review and export skinned characters, creatures, pets and props in Blender with Blender MCP. Analyze any skeleton, facing axis and bone naming. Build FK/IK control rigs with space switches, custom shapes and a sidebar without changing the game skeleton. Author pose-to-pose clips with spring follow-through and collision-aware secondary motion. Check loop seams, ground contact and self-intersection, then review contact sheets and a labelled reel. Export skeletal mesh and per-clip deform-only FBX for Unreal 5, Unreal 4, Unity, Godot or Generic. Accept senior-modeler handoffs and share clip events with the VFX and sound artists.
 ---
 
 # Senior Animator - model-agnostic rig -> animate -> review -> QA -> export
@@ -136,6 +136,8 @@ right side mirrors as (x,-y,-z) rot and (-x,y,z) loc; `_X` in pose dicts = both 
 - Props/settings: `props` keyed every clip; `A.prop()` + `A.after()` hooks with `world_matrix()/key_matrix()` for
   hand-offs between spaces (drop a weapon in world space, pick it up later without pops).
 - Events: `A.mark(f, 'Hit'|'Fire'|'Cast'|...)`; mirrored clips via `.mirrored()`; generators for locomotion.
+- When VFX accompanies a clip, give **senior-vfx-artist** the clip's first frame, fps, event frame, attachment
+  bone and intended direction. Check the source and target at release, including mirrored and rearward attacks.
 - **Upper-body layer clips** (attacks played over locomotion): `configure(upper_split=dict(root='COG', branch='Spine'))`
   + `Anim(..., upper_body=True)`. Lower body is held at the base pose, root rotation moves onto the spine, root
   translation is dropped. Author them without whole-body spins, leaps or steps (use coil/twist instead, keep spine

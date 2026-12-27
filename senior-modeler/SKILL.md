@@ -1,6 +1,6 @@
 ---
 name: senior-modeler
-description: Senior generalist 3D modeler pipeline in Blender via the Blender MCP server - props, environment pieces, characters, creatures, weapons and vehicles in any style (stylized, realistic, low poly, cartoon, anime). Intake questions (style, textures, asset type, target, character T/A-pose), 2D concept matching (measure proportions/palette from the image, silhouette IoU scoring per view), script-built re-runnable models with style-driven bevels/shading, a preview stage (camera, lights, floor) inside the model scene with numbered revision sheets (clay, wire, part labels, material, UV checker, face orientation, turntable, concept overlays) for fast picture feedback, always-on UV unwrapping, optional baked PBR or palette textures, automated mesh/UV QA, Better FBX (fallback Blender FBX) / GLB export with verification, team presentation packs (stills, one-page sheet, turntable mp4), and a Senior Animator handoff (fitted deform skeleton, rigid or auto skin, pose test, handoff notes). Use when asked to model, block out, retopologize, UV, texture, review or export a 3D asset from Blender, or to turn concept art into a 3D model.
+description: Model, block out, retopologize, UV, texture, review or export 3D assets in Blender via Blender MCP. Create props, environments, characters, creatures, weapons and vehicles in stylized, realistic, low-poly, cartoon or anime styles. Match concept art using proportions, palette and silhouette scoring. Build rerunnable scripted models, numbered revision sheets with overlays, UVs, baked PBR or palette textures, mesh and UV checks, verified FBX or GLB exports and presentation packs with turntables. Prepare a fitted skeleton, skin, pose test and notes for senior-animator. Supply scale, UV and attachment references for VFX.
 ---
 
 # Senior Modeler - intake -> concept -> blockout -> model -> surface -> review/QA -> export -> present -> animator handoff
@@ -121,6 +121,8 @@ them. Renders hide everything else in the scene and restore the scene's render s
   "part 7 thinner"). Record each revision's changes and the user's feedback in notes.md.
 
 ## 6. Surface - `surface.py` (UVs always, textures per the brief)
+- For effects attached to a model, share the relevant UV layout, surface scale, local axes and socket or pivot
+  with **senior-vfx-artist**. Keep effect masks separate from the model's surface maps unless the material combines them.
 - `uv_tools.unwrap()` freezes generator modifiers first (UVs on the exported geometry), seams -> angle-based else
   smart project, joins thin strip islands (< `strip_px`, default 4x margin) to neighbours, average island scale, one
   packed atlas (margin = px gap between islands). `uv_qa` must pass; `uv_map` picture.

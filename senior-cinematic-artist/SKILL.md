@@ -34,6 +34,7 @@ When working alongside the other senior skills, read the relevant production not
 - **senior-game-designer** supplies the player information, rules and permitted outcomes. **senior-concept-ui-artist** supplies approved designs, style frames and title or HUD assets.
 - **senior-modeler** supplies the set, scale, pivots and props. **senior-animator** supplies performance clips, root motion and contact frames. Give them camera angles, visible surfaces, blocking marks and frame ranges for requested changes.
 - **senior-sound-designer** receives event names, picture frames, lead-ins, tails and the current preview. Preserve sync offsets when combining takes.
+- **senior-vfx-artist** receives the shot ID, camera, picture rate, retimed event frames, effect scale and occlusion references. Check the effect peak against the current cut.
 - **senior-gameplay-engineer** receives camera bindings, triggers, outcome and control restoration rules. **senior-producer** receives the current review cut, revision, dependencies and open decisions.
 
 Deliver the requested media or review with usable paths. For a build, identify the editable source, timing data, settings, stand-ins, checks performed and any unresolved risks. Keep project-specific material out of the reusable scripts and guides.

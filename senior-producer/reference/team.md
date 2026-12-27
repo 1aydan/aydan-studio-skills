@@ -9,7 +9,7 @@ for one production item so files are easy to find.
 - **Takes:** the idea or feature, genre/references, platform, audience, scope, existing docs or project.
 - **Delivers:** `senior-game-designer/assets/<slug>/design.md` - fantasy/pillars/loops, feature specs (rules,
   states, timings, feedback, edge cases), tuning table checked with `tuning.py`, and **build lists**: assets
-  (-> modeler), clips + events (-> animator), sounds (-> sound designer), spec (-> gameplay engineer).
+  (-> modeler), clips + events (-> animator), visual cues (-> VFX artist), sounds (-> sound designer), spec (-> gameplay engineer).
 - **Gate:** the user agrees the spec before art and code start; later, playtest feedback comes back here.
 
 ## senior-concept-ui-artist (concept art and game UI)
@@ -38,6 +38,11 @@ for one production item so files are easy to find.
 - **Delivers** the requested boards, animatic, editable sequence or finished cut under `senior-cinematic-artist/assets/<slug>/` or in the target project. Share shot IDs and cue timings with animation and sound. Send camera bindings, entry, skip and exit behavior to the gameplay engineer.
 - **Review** the timed cut before polish. For an interactive scene, verify the transition to player control separately.
 
+## senior-vfx-artist (texture generation and optional engine effects)
+- **Takes** visual brief, target size, mask channels, camera, clip or shot cues and any required grid or frame rate.
+- **Delivers** clean PNGs, JSON settings and an offline review under `senior-vfx-artist/assets/<slug>/r##/` or the requested art destination.
+- **Review** alpha against light and dark, tiling and motion at playback speed. A project path or engine name alone keeps this an art task. Only a user request for implementation adds a native effect and engine checks. Pass the resulting bindings to gameplay for requested hookup.
+
 ## senior-sound-designer (Python + ffmpeg + Stable Audio 3, no Blender)
 - **Takes:** the list of sounds (often the animator's events + UI/ambience), style, length, variations, format.
 - **Delivers:** `senior-sound-designer/assets/<slug>/export/` named WAVs (`SFX_<Name>_01.wav`), `review/audition.html`.
@@ -56,4 +61,4 @@ for one production item so files are easy to find.
 | Scale | metres, real size from the brief; service imports get rescaled by the modeler |
 | Facing | modeler builds facing -Y; engine axes set at export |
 | Skeleton | animator names bones for the target engine (UE5/UE4/Unity/Godot/Generic) |
-| Events | one event list shared by clips, sound names and gameplay code (the designer's spec names them) |
+| Events | share the designer's event names across clips, VFX peaks, sound and gameplay code |

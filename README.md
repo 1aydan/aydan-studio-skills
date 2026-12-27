@@ -11,7 +11,7 @@ straight into `~/.claude/skills/` (all projects) or `<project>/.claude/skills/` 
 ### Production and design
 | Skill | What it does |
 |---|---|
-| [senior-game-designer](senior-game-designer/) | Game designer: concepts and one-pagers (fantasy, pillars, loops), feature and system specs (rules, states, timings, feedback, edge cases), combat, enemies and bosses, progression, economy, levels, UI flow, design reviews, playtest plans. Checks the numbers with `tuning.py` (progression curves, DPS / hits-to-kill / time-to-kill, economy pacing) and ends with build lists for the modeler, animator, sound designer and gameplay engineer. |
+| [senior-game-designer](senior-game-designer/) | Game designer: concepts and one-pagers (fantasy, pillars, loops), feature and system specs (rules, states, timings, feedback, edge cases), combat, enemies and bosses, progression, economy, levels, UI flow, design reviews, playtest plans. Checks the numbers with `tuning.py` (progression curves, DPS / hits-to-kill / time-to-kill, economy pacing) and ends with build lists for the modeler, animator, VFX artist, sound designer and gameplay engineer. |
 | [senior-producer](senior-producer/) | The one you talk to for anything bigger than one discipline: asks the intake once, writes a short production plan (`production.md` task board), routes each task to the right skill, carries handoffs, shows you each skill's review (revision sheets, reel, audition page) at the right moment, and integrates the result. Also runs Tripo3D / Meshy text- and image-to-3D (plus retexture, remesh, rig, animate) with a credit estimate and your OK before anything is spent, then routes the download through the modeler for cleanup. |
 
 Requirements: Python 3 (stdlib only). Optional for the producer: a Tripo3D and/or Meshy API key in `TRIPO_API_KEY` / `MESHY_API_KEY`
@@ -26,6 +26,13 @@ designer boss spec + tuning + build lists -> plan -> modeler r01 review -> model
 | [senior-concept-ui-artist](senior-concept-ui-artist/) | Creates game concept art, character and creature sheets, environments, vehicles, props, weapons, menus, HUDs and icon kits. Prepares matched PNGs for image-to-3D and state specifications for UI implementation. |
 
 Use an image generator for original raster art. The optional turnaround exporter uses Windows PowerShell and System.Drawing. Keep the approved master alongside the exports.
+
+### Visual effects
+| Skill | What it does |
+|---|---|
+| [senior-vfx-artist](senior-vfx-artist/) | Generates alpha masks, particle sprites, animated flipbooks, seamless noise, RG distortion maps, gradients and packed texture channels. Delivers clean PNGs, settings and an offline review player. Engine implementation in Unreal Niagara, Unity or Godot is a separate option activated only on request. |
+
+Use [the texture tools](senior-vfx-artist/reference/texture-tools.md) with `uv run --script` or Python 3.10+ with NumPy and Pillow. Creating artwork requires no game engine.
 
 ### Blender
 | Skill | What it does |
@@ -137,6 +144,16 @@ boss reveal. Show the gate buckle before we see the boss. Match the final
 view to the player's camera. Deliver an editable Blender scene, a preview,
 the impact cues and the skip behavior for the gameplay engineer.
 ```
+
+**VFX artwork (senior-vfx-artist)**
+```
+Use $senior-vfx-artist to create a stylized solar impact for UE5. Give me a
+tintable spark alpha mask and a 4 by 4 shockwave sheet with 256 px cells at
+32 fps. Start with a bright contact, break the rim into drifting fragments
+and let it fade. Deliver clean PNGs, channel and timing data, and a preview.
+```
+
+This produces art only. To request implementation, add “Create a Niagara system in my UE5 project using those textures. Expose tint, size and duration, then verify the burst in the editor.”
 
 **Sound effects (senior-sound-designer)**
 ```

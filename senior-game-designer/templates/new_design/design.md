@@ -34,6 +34,9 @@
 | Clip | Loop | Length / timing | Events | Root motion / in place |
 |---|---|---|---|---|
 
+| Effect | Player signal | Event and timing | Footprint or anchor | Art, scale and camera |
+|---|---|---|---|---|
+
 | Sound (SFX_) | Trigger | Feel | Length | Variations |
 |---|---|---|---|---|
 

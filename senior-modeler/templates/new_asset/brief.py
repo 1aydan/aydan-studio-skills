@@ -31,8 +31,12 @@ BRIEF = dict(
     origin='base', ground=True,           # pivot: base | center | world ; rests on z=0
     texture_res=1024, margin_px=8, texel_px_m=512,
     allow_uv_overlap=False,
-    pose=None,                            # characters: 'A' | 'T'
-    deforming=False,                      # characters with skinned (not rigid) meshes
+    pose=None,                            # characters: 'A' (upper arm about 40 deg from vertical) | 'T'
+    deforming=False,                      # characters whose skin bends; False = stiff parts
+    face=None,                            # a face that moves: True, or dict(eyes='Eye_*', teeth_up='Teeth_Up', teeth_low=..., tongue=...)
+    landmarks={},                         # characters: joints in metres, left side + middle (scripts/handoff.py BIPED)
+    two_sided=(), floating=(),            # parts drawn from both sides (hair cards), parts that hang in the air on purpose
+    strict=True,                          # open backs and floating parts are QA errors, not warnings
     print3d=False,
     concept=None,                         # {'front': r"...\concept\front.png"} or {'front': (path, crop)}; see concept_to_3d.md
     export=dict(fmt='fbx', join=True, collision='box', lods=(), exporter='auto', opts={}),

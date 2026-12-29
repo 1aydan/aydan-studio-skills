@@ -31,7 +31,7 @@ What result changes what | Results + decisions (filled after).
 
 ## Build lists (the handoff - same slug, shared names)
 **Assets -> senior-modeler** (or Tripo/Meshy via senior-producer for background/prototype items)
-| Asset | Type (prop/env/character/weapon/vehicle) | Real size | Style notes | Animated? | Priority |
+| Asset | Type (prop/env/character/weapon/vehicle) | Real size | Style notes | Animated? Face? | Priority |
 
 **Clips + events -> senior-animator**
 | Clip | Loop | Length / timing (from spec) | Events (name @ phase) | Root motion / in place |

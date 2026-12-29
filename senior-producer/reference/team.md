@@ -19,19 +19,20 @@ for one production item so files are easy to find.
 
 ## senior-modeler (Blender + MCP)
 - **Takes:** style, textures (baked PBR / palette / none), asset type, target engine, real size, character pose
-  (T/A), concept images, or an existing model to fix (incl. a Tripo/Meshy import).
+  (T/A), whether the face moves, concept images, or an existing model to fix (incl. a Tripo/Meshy import).
 - **Delivers:** `senior-modeler/assets/<slug>/` - `renders/r##/` revision sheets, `textures/`, `export/SM_<Name>.fbx`
   (or glb), `renders/present/` team pack, `<Name>.blend`, notes.md.
-- **Hands off:** characters -> `senior-animator/assets/<slug>/handoff_from_modeler.md` (skeleton + skin + notes).
+- **Hands off:** characters -> `senior-animator/assets/<slug>/handoff_from_modeler.json` + `.md` (mesh in bind pose, joints, stiff and
+  loose parts, face numbers). No skeleton or weights: those are the animator's. A mesh that cannot bend comes back as `from_animator.md`.
 - **Gate:** r01 blockout with concept overlay before detailing.
 
 ## senior-animator (Blender + MCP)
-- **Takes:** the modeler handoff (or any skinned character), animation style, engine (skeleton naming), clip list,
-  root motion vs in place, events.
+- **Takes:** the modeler handoff (or any mesh or skinned character), skeleton (engine's own or custom), bone budget and face set for each
+  kind of character, animation style, clip list, root motion vs in place, events.
 - **Delivers:** `senior-animator/assets/<slug>/export/` - `SK_<Char>.fbx` + one FBX per clip, `renders/` contact
   sheets and the reel `<Char>_reel.mp4`, notes.md with the clip table and **events** (`Hit`, `Fire`, `Cast`,
   footsteps...).
-- **Gate:** the reel.
+- **Gate:** pose and face sheets before clips, then the reel.
 
 ## senior-cinematic-artist (shot direction, editorial and Blender cameras)
 - **Takes** the story change, delivery format and duration, existing set, actor clips and events, sound and any required gameplay views.
@@ -60,5 +61,5 @@ for one production item so files are easy to find.
 | Names | SM_ static, SK_ skeletal, A_/clip FBX per animation, T_ textures, SFX_ sounds |
 | Scale | metres, real size from the brief; service imports get rescaled by the modeler |
 | Facing | modeler builds facing -Y; engine axes set at export |
-| Skeleton | animator names bones for the target engine (UE5/UE4/Unity/Godot/Generic) |
+| Skeleton | animator builds it and names bones for the target engine (UE5/UE4/Unity/Godot/Generic); sockets sit on its bones |
 | Events | share the designer's event names across clips, VFX peaks, sound and gameplay code |

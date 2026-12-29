@@ -19,13 +19,6 @@
   the idle. Build the opposite-side attack as a mirrored upper body over the same footwork, not `.mirrored()`.
 - Jaws: open on the wind-up, snap shut at impact, light jaw spring for a rattle.
 
-## Engine skeletons (UE mannequin and similar)
-- Import with Automatic Bone Orientation OFF, prove the rest + idle round-trip (see SKILL.md section 0).
-- Pass `SIDE_TOKENS[engine]` from `engine_skeletons.py` to `analyze()` / `draft_rig_config()`; detection alone misreads `_l`/`_r` and Left/Right.
-- Disconnected limb segments: `target_pivot='tail:<lower bone>'` + `end_mode='rotation'`.
-- Engine IK bones (`ik_foot_*`, `ik_hand_*`) are exported but stay at rest unless the project uses them.
-- Hand poses give the WRIST point; offset along the forearm to the joint if the skeleton needs it.
-
 ## Quadruped
 - Four ground limbs on IK; gait by phase offsets (walk: LH, LF, RH, RF; trot: diagonal pairs). Spine bends toward
   the turn; head counter-stabilizes.
@@ -43,3 +36,10 @@
   for hair on the ground. Hair resting on a shoulder is fine; hair through the torso is not.
 - Skirts: front/back panels pushed by either thigh (one-sided clamps), side panels by their own leg.
 - Death face-down: legs straight back + body raised, or the knees bend through the floor (check per-vertex-group min z).
+
+## Faces
+- Crowd enemies: one upper lid that closes the whole eye is enough. Blink, angry, hurt and dead are what players notice.
+- The lower lip goes with the jaw; the corner takes a share of both. Teeth and tongue are stiff on head or jaw.
+- A blink shows a slice of the eyeball: the lid's weight stops too early above the edge, a brow rule took its points, or there is too little skin
+  (send it back). Stiff lid shells that go on behind the brow always close.
+- Big noses and ears get one or two bones and a light spring; they carry more character than extra lip bones.

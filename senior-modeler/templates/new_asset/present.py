@@ -9,9 +9,7 @@ exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'brief.py'), 
 L = {n: lib(n) for n in ('model_kit', 'review_stage')}
 
 B = BRIEF
-import bpy
-skin = bpy.data.objects.get(B['name'])                  # after handoff.py the skinned mesh IS the asset
-objs = [skin] if skin is not None and skin.get('gm_skin_of') == B['name'] else L['model_kit']['parts'](B['name'])
+objs = L['model_kit']['parts'](B['name'])
 for grp, rot in (globals().get('POSES') or {}).items():
     L['model_kit']['pose_group'](grp, rot, asset=B['name'])
 L['review_stage']['setup']([o.name for o in objs], asset=B['name'], out_root=B['out_root'])

@@ -464,7 +464,7 @@ def verify_rig(arm, poles=None):
             continue
         m = pb[b.name].matrix
         ang = m.to_quaternion().rotation_difference(b.matrix_local.to_quaternion()).angle
-        e = min(ang, 2 * math.pi - ang) + (m.translation - b.matrix_local.translation).length   # q == -q
+        e = min(ang, 2 * math.pi - ang) + (m.translation - b.matrix_local.translation).length / arm.get('unit', 1.0)   # q == -q
         if e > 1e-3:
             bad[b.name] = round(e, 4)
     return {'rest_errors': bad, 'poles_deg_err': poles or {},

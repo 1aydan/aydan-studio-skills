@@ -1,6 +1,7 @@
 # <ASSET> - review pack + QA -> assets/<slug>/renders/r##/ (numbered revision). Show the sheets to the user.
 #   p = r"<skill>\assets\<slug>\review.py"; g = {'__file__': p, 'STAGE': 'blockout', 'NOTE': 'r01 blockout'}; exec(open(p).read(), g); g['REPORT']
-# STAGE: blockout (clay + silhouette vs concept) | model (+ wire, parts legend) | final (+ material, uv, normals, QA)
+# STAGE: blockout (clay + silhouette vs concept) | model (+ wire, parts legend) | final (+ material, uv, normals, QA, and the
+#        hidden_clay / hidden_normals sheets: back, right side and underside)
 # POSES: {group: (rx, ry, rz)} applied before rendering (model_kit.pose_group); pose stays as set afterwards.
 import os
 
@@ -9,9 +10,7 @@ L = {n: lib(n) for n in ('model_kit', 'review_stage', 'mesh_qa')}
 
 B = BRIEF
 STAGE = globals().get('STAGE', 'model')
-import bpy
-skin = bpy.data.objects.get(B['name'])                  # after handoff.py the skinned mesh IS the asset
-objs = [skin] if skin is not None and skin.get('gm_skin_of') == B['name'] else L['model_kit']['parts'](B['name'])
+objs = L['model_kit']['parts'](B['name'])
 for grp, rot in (globals().get('POSES') or {}).items():  # e.g. {'Arm_L': (0, 0, 0)} = concept pose for the overlay
     L['model_kit']['pose_group'](grp, rot, asset=B['name'])
 L['review_stage']['setup']([o.name for o in objs], asset=B['name'], out_root=B['out_root'],

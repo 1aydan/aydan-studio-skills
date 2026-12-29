@@ -14,6 +14,7 @@
 #   - pivot: (x,y,z) | 'head:Bone' | 'tail:Bone' | 'mid:Bone'.  offset: (x,y,z) | 'seg:A>B' | 'half:Bone'.
 #   - shapes: root, hover, cog, ring_xy (horizontal), ring_xz (around a -Y/+Y running torso), ring_yz, sphere, diamond, cube.
 #   - palette: 'C' center, 'L', 'R', 'MAIN', 'IK', 'FX' or a Blender THEMExx id.
+#   - IK on a skeleton fitted from an engine's mesh: aligned=True in every row, its bones do not point down the limb.
 #   - CTRL_Hover only matters for flyers / hover offsets; keep it anyway (zero for ground characters).
 import os
 
@@ -80,4 +81,7 @@ CFG = dict(
 REPORT = lib['build_rig'](CFG)
 REPORT['engine_helpers'] = eng['add_helpers'](ARM, ENGINE)   # build_rig clears their constraints, so this runs after it
 REPORT['engine_missing'] = eng['check'](ARM, ENGINE)['missing']
+sk = {'__file__': os.path.join(SKILL, 'scripts', 'skeleton_builder.py')}
+exec(open(sk['__file__'], encoding='utf-8').read(), sk)
+REPORT['twists'] = sk['drive_twists'](ARM)                   # the same for twist bones
 print('rig report', REPORT)

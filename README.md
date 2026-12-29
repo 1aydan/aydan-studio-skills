@@ -37,16 +37,16 @@ Use [the texture tools](senior-vfx-artist/reference/texture-tools.md) with `uv r
 ### Blender
 | Skill | What it does |
 |---|---|
-| [senior-modeler](senior-modeler/) | Senior generalist 3D modeler: intake questions (style, textures, asset type, target, T/A-pose), 2D concept measurement + silhouette scoring, re-runnable script-built models, picture review sheets from an in-scene preview rig, always-on UVs, baked PBR / palette textures, mesh + UV QA, SM_ FBX/GLB export, team presentation pack, character handoff to the animator. |
-| [senior-animator](senior-animator/) | Senior game animator for any skinned character: skeleton analysis, animator control rig (FK/IK, space switches), style-driven clips (stylized, realistic, cartoon, anime) with spring follow-through and root motion, QA (loop seams, ground contact, leg reach, clipping), contact sheets, playblasts, one-video reel, SK_ + per-clip FBX export. |
+| [senior-modeler](senior-modeler/) | Senior generalist 3D modeler: intake questions (style, textures, asset type, target, T/A-pose), 2D concept measurement + silhouette scoring, re-runnable script-built models, picture review sheets from an in-scene preview rig, always-on UVs, baked PBR / palette textures, mesh + UV QA, SM_ FBX/GLB export, team presentation pack. Characters end as a mesh in bind pose that can bend and make faces, with measured joints for the animator; no rigging here. |
+| [senior-animator](senior-animator/) | Senior game animator, owns everything after the mesh: skeleton (custom or fitted to an engine's own, such as the UE5 mannequin), skin weights, twist and face bones, pose tests, sockets, LOD bones, then skeleton analysis, animator control rig (FK/IK, space switches), style-driven clips (stylized, realistic, cartoon, anime) with spring follow-through and root motion, QA (loop seams, ground contact, leg reach, clipping), contact sheets, playblasts, one-video reel, SK_ + per-clip FBX export. |
 
 Requirements: Blender 5.x (tested on 5.2) with the Blender MCP server connected to your agent. Optional: the
 Better FBX add-on - used automatically when enabled, otherwise Blender's built-in FBX exporter. Videos are encoded
 inside Blender.
 
 Typical flow: "model this concept as a stylized game character" (senior-modeler: intake -> blockout with concept
-overlay -> model passes -> UVs/textures -> QA -> export -> present -> handoff), then "animate it" (senior-animator:
-reads the handoff, asks style, engine and clips -> rig -> clips -> QA -> reel -> export).
+overlay -> model passes -> UVs/textures -> QA -> export -> present -> handoff), then "rig and animate it" (senior-animator:
+reads the handoff, asks skeleton, bone budget, face, style and clips -> skeleton + weights + face -> controls -> clips -> QA -> reel -> export).
 
 ### Cinematics
 | Skill | What it does |
@@ -129,13 +129,13 @@ then show a numbered revision (`r01`) with a concept | model | overlay sheet for
 
 **Animate the result (senior-animator)**
 ```
-Use the senior animator skill on the nutcracker the modeler just handed off.
+Use the senior animator skill to rig the nutcracker the modeler just handed off.
 I need an idle, a walk, one melee attack, a hit react and a death for Unreal.
 Keep locomotion in place. When you're done, render the reel so I can review
 all the clips in one video.
 ```
-It reads the handoff notes, asks for the animation style and anything still open (weapon, root motion, layered
-attacks), then rigs, animates, QA-checks, renders the reel and exports `SK_` + one `A_` FBX per clip.
+It reads the handoff, asks for skeleton, bone budget, face, animation style and anything still open (weapon, root motion,
+layered attacks), then builds the skeleton and weights, rigs, animates, QA-checks, renders the reel and exports `SK_` + one `A_` FBX per clip.
 
 **Direct a cutscene (senior-cinematic-artist)**
 ```

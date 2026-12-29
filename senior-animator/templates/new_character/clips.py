@@ -11,7 +11,7 @@
 #   A.wave(ctrl, chan, axis, amp, period, phase, center=None)   sine keyed at extremes (loops)
 #   A.spring['Ctrl'] = (...)     per-clip spring override           A.mark(f, 'Fire')  gameplay event
 #   other = A.mirrored('move_right')                               base_val(ctrl, chan), add(a, b), P(*dicts)
-import os
+import os, json
 from mathutils import Vector as V
 
 HERE = os.path.dirname(os.path.abspath(__file__))  # this character's folder: assets/<slug>/ (outputs land here)
@@ -36,6 +36,18 @@ SPRINGS = {
 
 configure(armature='TODO_armature_object', meshes=['TODO_mesh_object'], base_pose=BASE_P, springs=SPRINGS,
           action_tag='todo_anim', fps=30)          # action_tag must match rig_config panel + export.py
+
+
+# Face poses from the modeler's numbers (scripts/face_rig.py: blink, look left, look up, jaw open, grin, angry, hurt, surprised, dead) as keys for
+# the face controls: A.pose(20, P(face('blink'))). Empty without a face. Units come from the skeleton (cm on a fitted engine one).
+_h = os.path.join(HERE, 'handoff_from_modeler.json')
+FACE = json.load(open(_h, encoding='utf-8')).get('face') if os.path.isfile(_h) else None
+_fr = {'__file__': os.path.join(SKILL, 'scripts', 'face_rig.py')}
+exec(open(_fr['__file__'], encoding='utf-8').read(), _fr)
+
+
+def face(name):
+    return _fr['clip_pose'](FACE, name, FW['arm'].get('unit', 1.0)) if FACE else {}
 
 
 @clip

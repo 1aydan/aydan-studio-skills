@@ -24,10 +24,13 @@ BUILTIN_OPTS = dict(          # Blender FBX: deform bones only, no leaf bones, Y
     secondary_bone_axis='X', apply_scale_options='FBX_SCALE_UNITS', mesh_smooth_type='FACE', use_tspace=True,
     use_mesh_modifiers=True, armature_nodetype='NULL', axis_forward='-Z', axis_up='Y', check_existing=False,
 )
+# Skeletons that came from Unreal, fitted by skeleton_builder in a scene of centimetres: Z up, no node with a scale, so names,
+# axes and sizes come back exactly (skeleton_builder round_trip() proves it). Use with exporter='builtin', armature_node='Armature'.
+ENGINE_OPTS = dict(axis_forward='Y', axis_up='Z', apply_unit_scale=True, apply_scale_options='FBX_SCALE_NONE', use_tspace=False, path_mode='STRIP')
 
 
 def better_fbx_available():
-    return hasattr(bpy.ops, 'better_export') and hasattr(bpy.ops.better_export, 'fbx')
+    return 'fbx' in dir(bpy.ops.better_export)      # hasattr() is always true on bpy.ops
 
 
 def _select_only(obs):
@@ -47,21 +50,35 @@ def _rest(arm):
 
 
 def export(armature, meshes, char, out_dir, action_tag=None, actions=None, only=None, skip_mesh=False,
-           mesh_name='SK_{char}.fbx', anim_name='{action}.fbx', opts=None, exporter='auto'):
+           mesh_name='SK_{char}.fbx', anim_name='{action}.fbx', opts=None, exporter='auto', armature_node=None):
     """action_tag: export actions carrying this custom prop (set by anim_framework). actions: explicit list instead.
     exporter: 'auto' (Better FBX if enabled, else Blender FBX) | 'better' | 'builtin'. opts override the chosen
-    exporter's options. Returns the list of written files (EXPORTER global = the exporter used)."""
+    exporter's options. armature_node: name of the armature object in the file; Unreal drops a node called exactly
+    'Armature' and makes any other name a second root bone (Blender FBX only, Better FBX leaves the node out).
+    Armatures finished by skeleton.py know their target: arm['engine'] = 'Unreal ...' sets that name by itself, and arm['engine_fbx'] (a
+    skeleton fitted from the engine's mesh) also picks the exact settings and proves the written files with check_engine(), or stops.
+    Returns the list of written files (EXPORTER global = the exporter used)."""
+    arm = bpy.data.objects[armature]
+    fitted = arm.get('engine_fbx')
+    if fitted and exporter == 'auto':
+        exporter, opts = 'builtin', dict(ENGINE_OPTS, **(opts or {}))
+    if armature_node is None and (fitted or str(arm.get('engine', '')).startswith('Unreal')):
+        armature_node = 'Armature'
     use_better = exporter == 'better' or (exporter == 'auto' and better_fbx_available())
     if exporter == 'better' and not better_fbx_available():
         raise RuntimeError('Better FBX add-on not enabled')
     globals()['EXPORTER'] = 'Better FBX' if use_better else 'Blender FBX'
-    arm = bpy.data.objects[armature]
     mobs = [bpy.data.objects[m] for m in meshes]
     sc = bpy.context.scene
     os.makedirs(out_dir, exist_ok=True)
     O = dict(DEFAULT_OPTS if use_better else BUILTIN_OPTS, **(opts or {}))
     ad = arm.animation_data or arm.animation_data_create()
     keep = (ad.action, ad.action_slot, sc.frame_start, sc.frame_end, sc.frame_current)
+    own_name, taken = arm.name, bpy.data.objects.get(armature_node or '')
+    if armature_node and taken is not arm:
+        if taken is not None:
+            taken.name = armature_node + '_other'
+        arm.name = armature_node
     # animators often lock or hide meshes (e.g. split variants); selection-only export needs them selectable + visible
     unselectable = [o for o in [arm] + mobs if o.hide_select]
     hidden = [o for o in [arm] + mobs if o.hide_get()]
@@ -108,6 +125,9 @@ def export(armature, meshes, char, out_dir, action_tag=None, actions=None, only=
                                          bake_anim_simplify_factor=0.0, **O)
             written.append(path)
     finally:
+        arm.name = own_name
+        if armature_node and taken is not None and taken is not arm:
+            taken.name = armature_node
         ad.action = keep[0]
         if keep[0] is not None and keep[1] is not None:
             ad.action_slot = keep[1]
@@ -118,11 +138,36 @@ def export(armature, meshes, char, out_dir, action_tag=None, actions=None, only=
             o.hide_select = True
         for o in hidden:
             o.hide_set(True)
+    if fitted:
+        globals()['ENGINE_CHECK'] = check_engine_files(written, fitted, None if skip_mesh else written[0])
     return written
 
 
+def check_engine_files(files, engine_fbx, mesh_file=None):
+    """Reads the written files themselves: names, parents and limb axes of the engine's skeleton (mesh file), the same bones in every clip."""
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'skeleton_builder.py')
+    sk = {'__file__': p}
+    exec(open(p, encoding='utf-8').read(), sk)
+    if not os.path.isfile(engine_fbx):
+        raise RuntimeError("the engine's mesh is gone, the export is not proven: %s. Put its new place into arm['engine_fbx']" % engine_fbx)
+    source, rep, bad = sk['read_fbx'](engine_fbx)['bones'], {}, []
+    for f in files:
+        got, name = sk['read_fbx'](f), os.path.basename(f)
+        r = sk['check_engine'](got['bones'], source)
+        if f != mesh_file:                                 # a clip starts in a pose, only names and parents count
+            r['errors'] = [e for e in r['errors'] if e.startswith(('engine bones missing', 'other parent'))]
+        nodes = [n for n, o in got['others'].items() if o['kind'] == 'Null' and n != 'Armature']
+        if nodes:
+            r['errors'].append('nodes that become bones: %s' % nodes)
+        rep[name] = r
+        bad += ['%s: %s' % (name, e) for e in r['errors']]
+    if bad:
+        raise RuntimeError('written, but the files do not fit the engine skeleton, do not import them:\n- ' + '\n- '.join(bad))
+    return rep
+
+
 def verify(files, probe_bone=None, probe_frames=(0,)):
-    """Re-import each FBX into a temporary scene and report objects, bone count, leaked rig bones, anim range and
+    """Re-import each FBX into a temporary scene and report objects, smoothing data, bone count, leaked rig bones, anim range and
     the probe bone's world head position (in Blender units after import). Cleans up afterwards."""
     main = bpy.context.window.scene
     kinds = (bpy.data.meshes, bpy.data.armatures, bpy.data.actions, bpy.data.materials, bpy.data.images)
@@ -136,6 +181,8 @@ def verify(files, probe_bone=None, probe_frames=(0,)):
             bpy.ops.import_scene.fbx(filepath=fp)
             new = [o for o in bpy.data.objects if o not in before]
             info = {'objects': [(o.name, o.type) for o in new]}
+            if any(o.type == 'MESH' for o in new):         # without it engines warn or guess hard and soft edges
+                info['smoothing'] = b'LayerElementSmoothing' in open(fp, 'rb').read()
             a = next((o for o in new if o.type == 'ARMATURE'), None)
             if a:
                 info['bones'] = len(a.data.bones)

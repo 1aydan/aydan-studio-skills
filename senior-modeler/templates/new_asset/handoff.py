@@ -1,44 +1,35 @@
-# <ASSET> - handoff to the Senior Animator skill (characters / creatures / anything that will be animated with bones).
+# <ASSET> - handoff to the Senior Animator skill (characters, creatures, moving props). Mesh and numbers only: skeleton, weights,
+# face bones and clips are the animator's.
 #   p = r"<skill>\assets\<slug>\handoff.py"; g = {'__file__': p}; exec(open(p).read(), g); g['REPORT']
-# Builds <Name>_SK (deform skeleton fitted to the model, rest = bind pose) + <Name> (joined skinned mesh, source parts
-# hidden but kept), checks the weights, renders a pose test, writes handoff.md here and
-# <senior-animator>/assets/<slug>/handoff_from_modeler.md. Re-run after model changes (re-skins; refuses to replace a skeleton the animator rigged).
+# Run after the final review, with the .blend saved. Writes handoff.json + handoff.md here and handoff_from_modeler.* into
+# <senior-animator>/assets/<slug>/. Errors mean the animator could not start. Run it again after every change of the model.
 import os
 
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'brief.py'), encoding='utf-8').read(), globals())
-L = {n: lib(n) for n in ('model_kit', 'handoff')}
-ho = L['handoff']
+ho = lib('handoff')
 
 B = BRIEF
 H = B['height_m']
 N = B['name']
-u = lambda x, y, z: (x * H, y * H, z * H)
-# pa = lambda p, part: tuple(ho['posed'](u(*p), '%s_%s' % (N, part)))   # landmarks on posed groups (T -> A arms)
+# u = lambda x, y, z: (x * H, y * H, z * H)                               # numbers in subject heights from the concept
+# pa = lambda p, part: tuple(ho['posed'](u(*p), '%s_%s' % (N, part)))     # joints of a group that was built in another pose
 
-# TODO landmarks in subject heights (from the concept measurements / build.py), character's LEFT side + centre
-LM = dict(
-    pelvis=u(0, 0, 0.50), spine=u(0, 0, 0.58), chest=u(0, 0, 0.68), neck=u(0, 0, 0.82), head=u(0, 0, 0.86),
-    head_top=u(0, 0, 1.0),
-    clavicle=u(0.02, 0, 0.80), shoulder=u(0.10, 0, 0.80), elbow=u(0.25, 0.01, 0.80), wrist=u(0.38, 0, 0.80),
-    hand_tip=u(0.46, 0, 0.80),
-    hip=u(0.06, 0, 0.50), knee=u(0.06, -0.01, 0.27), ankle=u(0.06, 0, 0.05), ball=u(0.06, -0.07, 0.01),
-    toe=u(0.06, -0.12, 0.01),
-)
-EXTRA = []        # e.g. dict(name='jaw', head=..., tail=..., parent='head'), dict(name='L_ear', ...) (L_ mirrors)
-bones = ho['biped'](LM, arm_segments=2, leg_segments=2, extra=EXTRA)     # 1 segment = rigid one-piece limbs
-ho['build_skeleton'](N, bones, force=globals().get('FORCE', False))   # FORCE only with the user's OK
+FACE = 'TODO'     # an answer is needed: None = nothing in the face ever moves, not even a blink (say so to the user), else (metres, left + middle):
+# FACE = dict(eye=ho['measure_eye'](N + '_Eye_L'), lids=dict(up=..., low=...), brow=dict(inner=..., outer=...), mouth=[middle, ..., corner],
+#             jaw=dict(hinge=..., chin=...), nose=dict(root=..., tip=...), tongue=dict(root=..., tip=...), cheek=(x, y, z),
+#             parts=dict(teeth_up='Teeth_Up', teeth_low='Teeth_Low', tongue='Tongue'))
 
-if B.get('deforming'):
-    skin = ho['skin_auto'](N)                                            # one soft mesh, heat weights
-else:
-    RULES = {}    # TODO {'Hat*': 'head', 'Sleeve_L': 'L_upperarm', ...}; unmatched parts -> nearest bone
-    skin = ho['skin_rigid'](N, RULES)
-QA = ho['check'](N, rigid=not B.get('deforming'))
-TEST = ho['pose_test'](N, {'L_upperarm': (0, 0, -50), 'R_upperarm': (0, 0, 30), 'L_thigh': (-35, 0, 0),
-                          'L_calf': (40, 0, 0), 'head': (0, 25, 0)},
-                       os.path.join(HERE, 'renders', 'handoff_pose_test.png'))
-NOTES = ho['write_handoff'](N, SLUG, dict(mesh=skin['mesh'], height=H, pose=B.get('pose'), style=B['style'],
-                                          skin='auto weights' if B.get('deforming') else 'rigid parts',
-                                          springs={}, notes=[]))
-REPORT = dict(bones=len(bones), qa=QA, pose_test=TEST['path'], notes=NOTES)
+HANDOFF = ho['write'](N, SLUG, dict(
+    height=H, pose=B['pose'], style=B['style'], engine=B['engine'], deforming=B['deforming'],
+    landmarks=B['landmarks'],            # TODO in brief.py: every joint, measured, the left side and the middle
+    chains={},                           # joints of other limbs: {'wing_l': dict(points=[(x, y, z), ...], parent='chest', part='Wing_L')}
+    rigid={},                            # {'Helmet': 'head', 'Bracer_L': 'left forearm'}: stiff parts and what they belong to
+    clothes={},                          # {'Sleeve_?': 'arm', 'Shirt': 'trunk'}: follow the skin below: arm, hand, leg, foot, head, trunk
+    loose={},                            # {'Cape': dict(points=[root, ..., tip], parent='chest', note='two layers')}: hair, cloth, ears, tail
+    pivots={},                           # {'visor': dict(point=(x, y, z), axis=(1, 0, 0), part='Visor', note='opens 80 deg')}
+    face=FACE, face_wanted=bool(B.get('face')), notes=[],
+), force=globals().get('FORCE', False))
+REPORT = HANDOFF
 print(REPORT)
+if REPORT['animator'] is None:
+    print('senior-animator is not installed next to this skill: only the copy in this folder was written.')

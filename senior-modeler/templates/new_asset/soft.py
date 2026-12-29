@@ -1,5 +1,6 @@
 # <ASSET> - soft game mesh + bake (optional, instead of surface.py): one soft even-quad mesh, detail baked across from the
-# hard parts. For organic armour and creatures; hard-surface props usually do not need it. Run after build.py.
+# hard parts. For statues, armour and stiff creatures; hard-surface props usually do not need it. Run after build.py.
+# Never for skin that bends (brief deforming=True): the even quads ignore joints and are too coarse for fingers and faces.
 #   p = r"<skill>\assets\<slug>\soft.py"; g = {'__file__': p, 'RES': 1024}; exec(open(p).read(), g); g['REPORT']
 # SEPARATE: parts that must move on their own (capes) keep their own game mesh. FACES: quads on the fused body.
 import os
@@ -8,6 +9,9 @@ exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'brief.py'), 
 L = {n: lib(n) for n in ('model_kit', 'soft_bake', 'uv_tools', 'texture_bake', 'review_stage', 'mesh_qa')}
 
 B = BRIEF
+if B.get('deforming') and not globals().get('FORCE'):
+    raise RuntimeError('soft.py makes a mesh without rings at the joints; build the bending parts as tubes (reference/asset_types/character.md). '
+                       "FORCE=True only when nothing in it bends")
 SB = L['soft_bake']
 SEPARATE = globals().get('SEPARATE', ())
 res = globals().get('RES', B['texture_res'])

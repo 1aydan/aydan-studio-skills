@@ -64,8 +64,8 @@ Typical chains (read `reference/team.md` for the exact handoffs):
   senior-game-designer writes the spec + tuning table and the build lists (assets, clips + events, VFX, sounds), and
   those lists become the task board. Skip it when the user already gave a concrete list.
 - **Concept art or UI:** route original designs and turnaround requests to senior-concept-ui-artist. Pass clean views to the modeler or send UI assets and state notes to the gameplay engineer. Reuse supplied art when it already answers the brief.
-- **Character:** concept -> modeler (blockout r01 -> model -> surface -> export -> animator handoff) -> animator
-  (rig -> clips -> reel -> export) -> gameplay engineer (import, anim BP/controller, events -> gameplay).
+- **Character:** concept -> modeler (blockout r01 -> model -> surface -> export -> mesh + joints handoff) -> animator
+  (skeleton + weights + face -> pose sheets -> rig -> clips -> reel -> export) -> gameplay engineer (import, anim BP/controller, events -> gameplay).
 - **Prop / environment piece:** modeler (or service + modeler cleanup) -> export -> gameplay hookup if interactive.
 - **VFX artwork** goes to senior-vfx-artist for particle masks, animated sheets, ramps and distortion maps.
   Share the art direction, event frames, target size and any channel requirements. A named engine is a delivery
@@ -104,6 +104,7 @@ Show each skill's own review artifact rather than describing it:
 | Blockout / model revision | modeler `renders/r##/` sheets (clay, concept overlay, parts) |
 | Final model | modeler present pack / turntable |
 | Service draft | the downloaded thumbnail/renders + a modeler `snapshot()` after import |
+| Skeleton and weights | animator pose and face sheets |
 | Animation | animator reel `<Char>_reel.mp4` |
 | VFX | clean textures, playback or tile preview and channel settings. Review the native effect only when requested. |
 | Cinematic | timed preview with shot IDs and cue sheet, then the clean cut or in-engine transition |

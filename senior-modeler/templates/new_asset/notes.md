@@ -18,6 +18,10 @@
 |---|---|---|---|---|
 | r01 | blockout | | | |
 
+## Moves (characters, moving props)
+- Joints, stiff parts, loose parts, face: <where measured; the numbers are in brief.py / handoff.json>
+- Lists from the animator (from_animator.md): <what was changed>
+
 ## QA / export
 - Final QA: <PASS/FAIL + warnings accepted>
 - Exported: <files>, exporter <Better FBX / Blender FBX>, verify <tris, size>

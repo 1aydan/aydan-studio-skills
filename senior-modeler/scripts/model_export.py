@@ -42,13 +42,13 @@ BUILTIN_FBX_OPTS = dict(
 
 
 def better_fbx_available():
-    return hasattr(bpy.ops, 'better_export') and hasattr(bpy.ops.better_export, 'fbx')
+    return 'fbx' in dir(bpy.ops.better_export)      # hasattr() is always true on bpy.ops
 
 
 def _parts(asset):
     return [o for o in bpy.data.objects if o.get('gm_asset') == asset and o.type == 'MESH'
             and not o.get('gm_collision') and not o.get('gm_cutter')
-            and (not o.hide_render or o.get('gm_skin_hidden'))]      # hidden by the animator handoff: still the model
+            and (not o.hide_render or o.get('gm_skin_hidden'))]      # hidden by an older handoff that skinned here: still the model
 
 
 def _tmp_coll():

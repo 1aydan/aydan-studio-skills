@@ -4,6 +4,7 @@
 #   high = sb['fuse'](parts, 'Knight')                 one soft high-poly surface (normal and AO source)
 #   low = sb['retopo'](high, 'Knight', faces=16000)    even, all-quad, watertight game mesh
 #   then surface: uv_tools.unwrap([low, ...]) + texture_bake.bake([low, ...], high=[high], color_from=parts)
+# Never for parts that bend: retopo() makes even quads that ignore joints and are too coarse for fingers and faces.
 # Leave parts that must move on their own (capes) out of fuse(), and keep them as separate game meshes.
 # QuadriFlow is deliberately not used: Blender 5.2 rejects voxel-remeshed meshes that pass every manifold check.
 import math
@@ -100,6 +101,7 @@ def retopo(high, asset, faces=16000, factor=0.35, iterations=2, name=None):
         if abs(got - faces) < faces * 0.08:
             break
         voxel *= math.sqrt(got / faces)
+    ob['gm_game_mesh'], ob['gm_part'] = asset, 'Body'      # the finished mesh: handoff.py sends these, not the hard parts
     ob['gm_voxel'] = voxel
     return ob
 
@@ -110,6 +112,7 @@ def game_copy(part, asset, name):
     me = bpy.data.meshes.new_from_object(part.evaluated_get(dg))
     me.transform(part.matrix_world)
     ob = _replace(name, me, asset)
+    ob['gm_game_mesh'], ob['gm_part'] = asset, part.get('gm_part', part.name)
     ob.data.shade_smooth()
     return ob
 

@@ -1,37 +1,62 @@
-# Senior Animator handoff (library): turn a finished model into what the Senior Animator skill starts from - a deform
-# skeleton fitted to the model + a skinned mesh in the bind pose + a pose test + handoff notes.
+# Handoff to the Senior Animator (library): the finished, checked mesh in its bind pose + everything the animator must know to
+# rig it, as handoff.json (read by the animator's scripts) and handoff.md (read by people). The modeler makes no skeleton,
+# weights, bone poses, face bones or clips.
 #   ho = lib('handoff')
-#   bones = ho['biped'](LM)                                  # landmark dict (metres, character's LEFT side + centre)
-#   ho['build_skeleton']('Nutcracker', bones)                -> armature <Name>_SK in collection <Name>_Rig
-#   ho['skin_rigid']('Nutcracker', {'Hat*': 'hat', ...})     -> mesh <Name>: one joined mesh, each part 100% on one bone
-#   ho['skin_auto']('Nutcracker')                            -> same, automatic (heat) weights for soft characters
-#   ho['check']('Nutcracker')                                weights / bones / transforms QA
-#   ho['pose_test']('Nutcracker', {'L_upperarm': (0, 0, 40)}, png)   bend joints, render, reset
-#   ho['write_handoff']('Nutcracker', slug, info)            assets/<slug>/handoff.md here + <senior-animator>/assets/<slug>/
-#                                                            handoff_from_modeler.md (sibling skill found by its SKILL.md name)
+#   ho['posed'](point, part)                          landmark built in the concept pose -> where it is in the bind pose
+#   ho['measure_eye']('<Name>_Eye_L')                 dict(center, radius, part) of a round eyeball
+#   ho['write'](NAME, SLUG, DATA)                     checks DATA against the model, writes both files here and into
+#                                                     <senior-animator>/assets/<slug>/ (sibling skill found by its SKILL.md name)
+#   ho['check_handoff'](DATA)                         the check alone: dict(ok, errors, warnings)
 #
-# Conventions the animator skill expects: faces -Y, Z up, metres, rest pose = bind pose (T or A per the brief),
-# side tokens 'L_' / 'R_' as PREFIXES on lowercase names (its analyze() garbles '_l'/'_r' and capital L/R inside
-# other names), deform bones only (it adds CTRL_/MCH_/SNAP_ itself), armature + mesh scale 1, no bone at zero length.
-# Re-running is safe until the animator has built controls: build_skeleton() refuses to replace an armature that
-# already has CTRL_ bones (re-skin only, or pass force=True with the user's OK).
-import bpy, bmesh, os, math, fnmatch, json
+# DATA (metres, facing -Y, Z up, the character's LEFT side = +X and the middle; patterns match part names without the asset name)
+#   height, pose ('A' | 'T' | text), style, engine, deforming (True: skin that bends, False: rigid parts)
+#   landmarks   {name: (x, y, z)} joints measured on the concept. Bipeds: BIPED below. Fingers: thumb, index, middle, ring, pinky
+#               with _1 _2 _3 _tip (and _0 in the palm). A right side that is not the mirror image: name + '_r'
+#   chains      {name: [(x, y, z), ...] or dict(points=[...], parent='spine_02', part='Wing_L')} joints of other limbs (legs of an animal,
+#               wings): name with _l = mirrored. No biped: all of it, the spine first
+#   rigid       {pattern: what it belongs to}, in the words of a body: 'head', 'left forearm', 'brow of its side'
+#   clothes     {pattern: region} skin that follows the body below it: 'Sleeve_?': 'arm', 'Shirt': 'trunk'
+#   loose       {pattern: dict(points=[root, ..., tip], parent='head', note='...')} hair, cloth, ears, tail: get bones that swing
+#   pivots      {name: dict(point, axis, part, parent, note)} moving props: lids, wheels, triggers, hinges
+#   face        None = no face that moves, on purpose. Else dict(eye=dict(center, radius, part), lids=dict(up, low) middle of each
+#               lid edge, brow=dict(inner, outer), mouth=[middle, ..., left corner], jaw=dict(hinge, chin), nose=dict(root, tip),
+#               tongue=dict(root, tip), cheek=(x, y, z), parts=dict(teeth_up=..., teeth_low=..., tongue=...)); nose, tongue, cheek optional
+#   A body in one piece carries the vertex groups region_arm, region_hand, region_leg, region_foot, region_head (REGIONS, soft where they
+#   meet, both sides in one group); the rest is trunk. A body in pieces is named Arm_L, Hand_L, Leg_L, Foot_L, Head, Torso.
+#   notes       [text, ...]
+#
+# Older assets: biped(), build_skeleton(), skin_*(), check(), pose_test() moved to the animator. The end of this file forwards
+# them, so every existing assets/<slug>/handoff.py keeps working.
+import bpy, os, re, math, json, fnmatch
 from mathutils import Vector, Matrix
 
 V = Vector
+VERSION = 1
 ANIMATOR_NAME = 'senior-animator'     # sibling skill that receives the handoff (found next to this skill)
+BIPED = ('pelvis', 'spine', 'chest', 'neck', 'head', 'head_top', 'clavicle', 'shoulder', 'elbow', 'wrist', 'hand_tip', 'hip', 'knee',
+         'ankle', 'ball', 'toe')
+MIDDLE = BIPED[:6]
+REGIONS = ('arm', 'hand', 'leg', 'foot', 'head')       # the same list as in senior-animator scripts/skin_weights.py
+PIECES = ('arm', 'upperarm', 'forearm', 'lowerarm', 'hand', 'fingers', 'leg', 'thigh', 'shin', 'calf', 'foot', 'toes', 'head', 'torso', 'trunk', 'chest',
+          'belly', 'pelvis', 'hips', 'neck')
+FACE_PIECES = ('*Eye*', '*Lid*', '*Brow*', '*Teeth*', '*Tongue*')
+FACE_NEEDS = {'eye': ('center', 'radius'), 'lids': ('up', 'low'), 'brow': ('inner', 'outer'), 'jaw': ('hinge', 'chin'), 'nose': ('root', 'tip'),
+              'tongue': ('root', 'tip')}
 try:                                   # libraries are exec'd with {'__file__': path} (SKILL.md "Running scripts")
     _here = os.path.dirname(os.path.abspath(__file__))
 except NameError:
     raise RuntimeError("exec this library with g = {'__file__': path_to_this_file}")
 
 
+def _load(path):
+    g = {'__file__': path}
+    exec(open(path, encoding='utf-8').read(), g)
+    return g
+
+
 def _lib(name):
     """Load a sibling library into a fresh namespace."""
-    p = os.path.join(_here, name + '.py')
-    g = {'__file__': p}
-    exec(open(p, encoding='utf-8').read(), g)
-    return g
+    return _load(os.path.join(_here, name + '.py'))
 
 
 def animator_dir():
@@ -52,14 +77,12 @@ def _parts(asset):
             and not o.get('gm_collision') and not o.get('gm_cutter')]
 
 
-def _coll(name):
-    c = bpy.data.collections.get(name)
-    if c is None:
-        c = bpy.data.collections.new(name)
-        bpy.context.scene.collection.children.link(c)
-    return c
+def finished(asset):
+    """What the animator gets: the soft game meshes when soft.py made some, else the parts."""
+    return [o for o in bpy.data.objects if o.get('gm_game_mesh') == asset] or _parts(asset)
 
 
+# ---------------------------------------------------------------- measuring
 def posed(point, group_part):
     """Where a point built in the rest/concept pose ends up after model_kit.set_pose/pose_group (uses the part's
     stored gm_rest). Lets landmarks measured in the concept pose follow the bind pose."""
@@ -71,288 +94,216 @@ def posed(point, group_part):
     return (o.matrix_world @ rest.inverted()) @ V(point)
 
 
-# ---------------------------------------------------------------- skeleton
-def biped(lm, arm_segments=2, leg_segments=2, fingers=False, extra=(), prebend=0.025):
-    """Bone list for a biped from landmarks (metres). Centre: root, pelvis, spine, chest, neck, head, head_top.
-    Left side (mirrored to R_): clavicle (inner end), shoulder, elbow, wrist, hand_tip, hip, knee, ankle, ball, toe.
-    arm_segments/leg_segments=1 for rigid toys whose arm/leg is ONE piece (no elbow/knee bend inside a part).
-    extra: dicts (name, head, tail, parent) for hats, jaws, tails, props (left-side extras ending in L_ are mirrored).
-    prebend: knees move FORWARD and elbows BACK by this fraction of the limb length. A perfectly straight 2-bone chain
-    gives IK no bend direction (knees buckle sideways, the rig builder reports ~90 deg pole errors)."""
-    lm = dict(lm)
-    if prebend and leg_segments == 2:
-        lm['knee'] = tuple(V(lm['knee']) + V((0, -1, 0)) * prebend * (V(lm['hip']) - V(lm['ankle'])).length)
-    if prebend and arm_segments == 2:
-        lm['elbow'] = tuple(V(lm['elbow']) + V((0, 1, 0)) * prebend * (V(lm['shoulder']) - V(lm['wrist'])).length)
-    g = lambda k: V(lm[k])
-    B = [dict(name='root', head=(0, 0, 0), tail=(0, -0.1 * g('head_top').z, 0), parent=None),
-         dict(name='pelvis', head=g('pelvis'), tail=g('spine'), parent='root'),
-         dict(name='spine', head=g('spine'), tail=g('chest'), parent='pelvis'),
-         dict(name='chest', head=g('chest'), tail=g('neck'), parent='spine'),
-         dict(name='neck', head=g('neck'), tail=g('head'), parent='chest'),
-         dict(name='head', head=g('head'), tail=g('head_top'), parent='neck')]
-    side = [dict(name='L_clavicle', head=g('clavicle'), tail=g('shoulder'), parent='chest')]
-    if arm_segments == 2:
-        side += [dict(name='L_upperarm', head=g('shoulder'), tail=g('elbow'), parent='L_clavicle'),
-                 dict(name='L_lowerarm', head=g('elbow'), tail=g('wrist'), parent='L_upperarm')]
-        hand_parent = 'L_lowerarm'
-    else:
-        side += [dict(name='L_arm', head=g('shoulder'), tail=g('wrist'), parent='L_clavicle')]
-        hand_parent = 'L_arm'
-    side += [dict(name='L_hand', head=g('wrist'), tail=g('hand_tip'), parent=hand_parent)]
-    if leg_segments == 2:
-        side += [dict(name='L_thigh', head=g('hip'), tail=g('knee'), parent='pelvis'),
-                 dict(name='L_calf', head=g('knee'), tail=g('ankle'), parent='L_thigh')]
-        foot_parent = 'L_calf'
-    else:
-        side += [dict(name='L_leg', head=g('hip'), tail=g('ankle'), parent='pelvis')]
-        foot_parent = 'L_leg'
-    side += [dict(name='L_foot', head=g('ankle'), tail=g('ball'), parent=foot_parent),
-             dict(name='L_ball', head=g('ball'), tail=g('toe'), parent='L_foot')]
-    B += [dict(b) for b in extra if not b['name'].startswith('L_')]
-    side += [dict(b) for b in extra if b['name'].startswith('L_')]
-    B += side + [_mirror(b) for b in side]
-    return B
-
-
-def _mirror(b):
-    m = lambda p: (-p[0], p[1], p[2])
-    return dict(b, name='R_' + b['name'][2:], head=m(tuple(b['head'])), tail=m(tuple(b['tail'])),
-                parent=('R_' + b['parent'][2:]) if b.get('parent', '') and b['parent'].startswith('L_') else b.get('parent'))
-
-
-def build_skeleton(name, bones, force=False):
-    """Create/replace the deform armature <Name>_SK (object at origin, scale 1, rest = bind pose)."""
-    an = '%s_SK' % name
-    ob = bpy.data.objects.get(an)
-    if ob is not None:
-        if any(b.name.startswith(('CTRL_', 'MCH_', 'SNAP_')) for b in ob.data.bones) and not force:
-            raise RuntimeError('%s already has animator controls - re-skin only (skin_*), or force=True with the '
-                               "user's OK (that deletes the animator's rig)" % an)
-        data = ob.data
-        bpy.data.objects.remove(ob)
-        bpy.data.armatures.remove(data)
-    arm = bpy.data.armatures.new(an)
-    ob = bpy.data.objects.new(an, arm)
-    _coll('%s_Rig' % name).objects.link(ob)
-    arm.display_type = 'STICK'
-    ob.show_in_front = True
-    vl = bpy.context.view_layer
-    keep = (vl.objects.active, [o for o in vl.objects if o.select_get()])
-    if bpy.context.object and bpy.context.object.mode != 'OBJECT':
-        bpy.ops.object.mode_set(mode='OBJECT')
-    for o in vl.objects:
-        o.select_set(False)
-    vl.objects.active = ob
-    ob.select_set(True)
-    bpy.ops.object.mode_set(mode='EDIT')
-    try:
-        eb = {}
-        for b in bones:
-            e = arm.edit_bones.new(b['name'])
-            e.head, e.tail = V(b['head']), V(b['tail'])
-            if (e.tail - e.head).length < 1e-4:
-                e.tail = e.head + V((0, 0, 0.02))
-            e.use_deform = b.get('deform', True)
-            eb[b['name']] = e
-        for b in bones:
-            if b.get('parent'):
-                eb[b['name']].parent = eb[b['parent']]
-                eb[b['name']].use_connect = False
-        # roll: Z-up / forward-facing bone rolls so rotations read the same on both sides
-        for e in arm.edit_bones:
-            e.align_roll(V((0, -1, 0)) if abs((e.tail - e.head).normalized().z) > 0.7 else V((0, 0, 1)))
-    finally:
-        bpy.ops.object.mode_set(mode='OBJECT')
-        for o in vl.objects:
-            o.select_set(o in keep[1])
-        vl.objects.active = keep[0]
-    ob['gm_asset_rig'] = name
-    return ob
-
-
-# ---------------------------------------------------------------- skinning
-def _seg_dist(p, a, b):
-    ab = b - a
-    t = max(0.0, min(1.0, (p - a).dot(ab) / max(ab.dot(ab), 1e-12)))
-    return (a + ab * t - p).length
-
-
-def nearest_bone(arm_ob, point):
-    bs = [b for b in arm_ob.data.bones if b.use_deform]
-    mw = arm_ob.matrix_world
-    return min(bs, key=lambda b: _seg_dist(point, mw @ b.head_local, mw @ b.tail_local)).name
-
-
-def part_map(asset, rules=None, arm=None):
-    """{part object name: bone}: fnmatch rules on the PART name (without the asset prefix) first, else the nearest
-    deform bone to the part's centre. Print it, sanity-check it, then pass it to skin_rigid."""
-    arm = arm or bpy.data.objects['%s_SK' % asset]
+def measure_eye(part):
+    """Middle and radius of an eyeball that is a part of its own."""
+    o = bpy.data.objects[part]
     bpy.context.view_layer.update()
-    dg = bpy.context.evaluated_depsgraph_get()
-    out = {}
-    for o in _parts(asset):
-        pn = o.get('gm_part', o.name)
-        bone = next((b for pat, b in (rules or {}).items() if fnmatch.fnmatch(pn, pat)), None)
-        if bone is None:
-            ev = o.evaluated_get(dg)
-            c = sum((ev.matrix_world @ V(x) for x in ev.bound_box), V()) / 8
-            bone = nearest_bone(arm, c)
-        out[o.name] = bone
+    p = [o.matrix_world @ v.co for v in o.data.vertices]
+    lo, hi = (V([f(q[i] for q in p) for i in range(3)]) for f in (min, max))
+    return dict(center=tuple((lo + hi) / 2), radius=max(hi - lo) / 2, part=o.get('gm_part', o.name))
+
+
+# ---------------------------------------------------------------- check
+def _plain(x):
+    """Vectors, tuples and numpy numbers -> json."""
+    if isinstance(x, dict):
+        return {str(k): _plain(v) for k, v in x.items()}
+    if isinstance(x, str) or x is None or isinstance(x, bool):
+        return x
+    if hasattr(x, '__iter__'):
+        return [_plain(v) for v in x]
+    return round(float(x), 6) if not isinstance(x, int) else x
+
+
+def check_handoff(data):
+    """Is the handoff complete, and do its numbers fit the model? errors: the animator cannot start. warnings: look again."""
+    D, errors, warnings = _plain(data), [], []
+    obs = [bpy.data.objects[n] for n in D.get('meshes', []) if n in bpy.data.objects]
+    if not obs:
+        return dict(ok=False, errors=['no mesh parts'], warnings=[])
+    qa = _lib('mesh_qa')
+    lo, hi = qa['_bounds'](obs, bpy.context.evaluated_depsgraph_get())
+    H = hi.z - lo.z
+    if not D.get('blend'):
+        errors.append('save the .blend first: the animator loads the parts from it')
+    for key in ('height', 'pose', 'style', 'engine'):
+        if not D.get(key):
+            errors.append('%s is missing' % key)
+    if D.get('height') and abs(D['height'] - H) > 0.03 * H:
+        warnings.append('height %.3f m, the mesh has %.3f m (fine when hair or a hat adds to it)' % (D['height'], H))
+    lm, chains = D.get('landmarks') or {}, D.get('chains') or {}
+    if not lm and not chains and not D.get('pivots'):
+        errors.append('no landmarks, chains or pivots: nothing says where it moves')
+    if lm:
+        gone = [k for k in BIPED if k not in lm]
+        if gone:
+            errors.append('landmarks missing: %s (animals and machines use chains)' % gone)
+        for k, p in lm.items():
+            if k in MIDDLE and abs(p[0]) > 0.01 * H:
+                warnings.append('%s is not on the middle line (x %.3f)' % (k, p[0]))
+            elif k not in MIDDLE and not k.endswith('_r') and p[0] <= 0:
+                errors.append("%s is not on the character's left side (+X)" % k)
+        if 'shoulder' in lm and 'elbow' in lm:
+            d = V(lm['elbow']) - V(lm['shoulder'])
+            a = math.degrees(math.atan2(math.hypot(d.x, d.y), -d.z))
+            D['arm_angle_deg'] = data['arm_angle_deg'] = round(a, 1)
+            if D.get('pose') == 'A' and not 25 <= a <= 60:
+                warnings.append('upper arm %.0f deg from vertical, an A-pose has about 40' % a)
+            if D.get('pose') == 'T' and a < 75:
+                warnings.append('upper arm %.0f deg from vertical, a T-pose has 90' % a)
+    # joints must lie inside the body, else the skin shears
+    points = dict({k: p for k, p in lm.items() if k not in ('head_top', 'toe', 'hand_tip', 'ball') and not k.endswith('_tip')},
+                  **{'%s %d' % (n, i + 1): p for n, c in chains.items() for i, p in enumerate((c['points'] if isinstance(c, dict) else c)[:-1])})
+    out = qa['outside'](obs, points, 0.01 * H)
+    if out:
+        warnings.append('joints outside the mesh (m from the surface): %s' % out)
+    names = [o.get('gm_part', o.name) for o in obs]
+    has = lambda pats: [n for n in names if any(fnmatch.fnmatch(n, q) for q in pats)]
+    for key in ('rigid', 'loose', 'clothes'):
+        for pat in D.get(key) or {}:
+            if not has([pat]):
+                errors.append('%s: no part is called %s' % (key, pat))
+    moved = [q for v in list((D.get('pivots') or {}).values()) + [c for c in chains.values() if isinstance(c, dict)] if v.get('part')
+             for q in ([v['part']] if isinstance(v['part'], str) else v['part'])]
+    errors += ['pivots or chains: no part is called %s' % q for q in moved if not has([q])]
+    errors += ['loose: %s needs points from root to tip' % k for k, v in (D.get('loose') or {}).items() if len((v or {}).get('points') or ()) < 2]
+    errors += ["clothes: '%s' for %s is none of %s" % (r, k, REGIONS + ('trunk',)) for k, r in (D.get('clothes') or {}).items() if r not in REGIONS + ('trunk',)]
+    a = animator_dir()
+    words = os.path.join(a, 'scripts', 'skeleton_builder.py') if a else ''
+    if os.path.isfile(words):                              # the animator reads these words, so ask its own dictionary
+        known = _load(words)['owner']
+        full = {s + b for b in ('upperarm', 'lowerarm', 'hand', 'thigh', 'calf', 'foot', 'ball', 'clavicle', 'eye', 'eyelid', 'brow') for s in ('L_', 'R_')}
+        full |= {'root', 'pelvis', 'spine', 'chest', 'neck', 'head', 'jaw'} | {re.sub(r'_[lr]$', '', k.lower()) for k in chains}
+        errors += ["rigid: '%s' for %s is no part of a body the animator knows (say 'left forearm', 'head', 'brow of its side')" % (t, k)
+                   for k, t in (D.get('rigid') or {}).items() if lm and known(t, full, 'L') is None]
+    # regions of a one-piece body, and parts nobody will know what to do with
+    groups = {n: sorted(g.name[7:] for g in o.vertex_groups if g.name.startswith('region_')) for n, o in zip(names, obs)}
+    want = sorted({r.replace('region_', '', 1) for r in D.get('regions') or []} - {r for g in groups.values() for r in g})
+    if want:
+        errors.append('regions: no part has the vertex group %s' % ['region_' + r for r in want])
+    for n, g in groups.items():
+        if set(g) - set(REGIONS):
+            errors.append('%s: region names the animator does not know: %s (there are %s, the rest is trunk)' % (n, sorted(set(g) - set(REGIONS)), REGIONS))
+        elif g and set(REGIONS) - set(g):
+            warnings.append('%s has no region_%s' % (n, ', region_'.join(r for r in REGIONS if r not in g)))
+    swing = list(D.get('loose') or {}) + moved             # named _L stands for both sides
+    told = set(has(list(D.get('rigid') or {}) + list(D.get('clothes') or {}) + swing + [q[:-1] + 'R' for q in swing if q.endswith('_L')]))
+    if D.get('face'):
+        told |= set(has(FACE_PIECES))
+    if D.get('deforming'):
+        told |= {n for n in names if groups[n] or re.sub(r'_[LR]$', '', n).lower().replace('_', '') in PIECES}
+    left = sorted(set(names) - told)
+    if left and (lm or D.get('deforming')):
+        warnings.append('parts nobody assigned (rigid, loose, clothes; a one-piece body needs region_ vertex groups): %s' % left)
+    if any(o.get('gm_game_mesh') for o in obs) and lm:
+        warnings.append('soft game mesh: all that was fused is one part and follows one bone. Keep what moves out of it (SEPARATE in soft.py)')
+    F = D.get('face')
+    eyes = has(['Eye_*', 'Eye', 'Eyeball*', '*_Eye_*'])
+    if 'face' not in D or isinstance(F, str):
+        errors.append('face is not answered: describe it, or say face=None when nothing in the face will ever move')
+        F = None
+    elif not F and D.get('face_wanted'):
+        errors.append('the brief wants a face that moves, the handoff says face=None')
+    elif not F and eyes:
+        warnings.append('face=None, but there are eyes (%s): this character will never blink. Only with the user\'s yes' % eyes)
+    if F:
+        gaps = ['%s.%s' % (k, p) for k, ps in FACE_NEEDS.items() if F.get(k) for p in ps if F[k].get(p) is None]
+        gaps += ['mouth (2 points or more, middle to corner)'] if F.get('mouth') and len(F['mouth']) < 2 else []
+        if gaps:
+            errors.append('face is only half described: %s' % gaps)
+            F = {k: v for k, v in F.items() if not any(g.startswith(k) for g in gaps)}
+        lost = [k for k in ('eye', 'lids', 'mouth', 'jaw') if not F.get(k)]
+        if lost:
+            warnings.append('face without %s: the animator cannot move that' % lost)
+        r = qa['face_parts'](obs, dict(eyes=[F['eye']] if F.get('eye') else None, lids=F.get('lids'), **(F.get('parts') or {})))
+        errors += r['errors']
+        warnings += r['warnings']
+    if D.get('deforming') and lm:
+        warnings += qa['joint_rings'](obs, lm)
+    return dict(ok=not errors, errors=errors, warnings=warnings)
+
+
+# ---------------------------------------------------------------- write
+def write(asset, slug, data, asset_dir=None, force=False):
+    """handoff.json + handoff.md in assets/<slug>/, and the same as handoff_from_modeler.* for the animator (its own notes.md is
+    never touched). Errors stop it unless force. If the animator skill is not installed next to this one, `animator` is None:
+    tell the user where to put the skill."""
+    D = dict(version=VERSION, asset=asset, slug=slug, blend=bpy.data.filepath.replace('\\', '/'), facing='-Y', up='Z', unit='m',
+             meshes=[o.name for o in finished(asset)], **data)
+    D['regions'] = sorted({g.name for o in finished(asset) for g in o.vertex_groups if g.name.startswith('region_')} | set(data.get('regions') or []))
+    rep = check_handoff(D)
+    if not rep['ok'] and not force:
+        raise RuntimeError('handoff not ready:\n- ' + '\n- '.join(rep['errors']))
+    D = dict(_plain(D), check=rep)
+    asset_dir = asset_dir or os.path.join(os.path.dirname(_here), 'assets', slug)
+    adir = animator_dir()
+    out = dict(modeler=os.path.join(asset_dir, 'handoff.json'), animator=None, **rep)
+    targets = [(asset_dir, 'handoff')]
+    if adir:
+        targets.append((os.path.join(adir, 'assets', slug), 'handoff_from_modeler'))
+        out['animator'] = os.path.join(targets[1][0], 'handoff_from_modeler.json')
+    for folder, name in targets:
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, name + '.json'), 'w', encoding='utf-8') as fh:
+            json.dump(D, fh, indent=1)
+        with open(os.path.join(folder, name + '.md'), 'w', encoding='utf-8') as fh:
+            fh.write(_page(D))
     return out
 
 
-def _joined_copy(asset, name, groups):
-    """World-baked evaluated copies of the parts, each with its vertex-group weights, joined into <Name>."""
-    bpy.context.view_layer.update()
-    dg = bpy.context.evaluated_depsgraph_get()
-    coll = _coll('%s_Rig' % asset)
-    old = bpy.data.objects.get(name)
-    if old is not None:
-        me = old.data
-        bpy.data.objects.remove(old)
-        if me.users == 0:
-            bpy.data.meshes.remove(me)
-    baked = bpy.data.materials.get('M_%s' % asset)
-    copies = []
-    for o in _parts(asset):
-        me = bpy.data.meshes.new_from_object(o.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
-        me.transform(o.matrix_world)
-        bm = bmesh.new()                                   # n-gons block tangent export (normal maps) in FBX
-        bm.from_mesh(me)
-        ngons = [f for f in bm.faces if len(f.verts) > 4]
-        if ngons:
-            bmesh.ops.triangulate(bm, faces=ngons, quad_method='BEAUTY', ngon_method='BEAUTY')
-            bm.to_mesh(me)
-        bm.free()
-        c = bpy.data.objects.new('%s_tmp_%s' % (name, o.name), me)
-        coll.objects.link(c)
-        g = groups.get(o.name)
-        if g:
-            vg = c.vertex_groups.new(name=g)
-            vg.add(list(range(len(me.vertices))), 1.0, 'REPLACE')
-        copies.append(c)
-    with bpy.context.temp_override(active_object=copies[0], object=copies[0], selected_objects=copies,
-                                   selected_editable_objects=copies):
-        bpy.ops.object.join()
-    ob = copies[0]
-    ob.name = ob.data.name = name
-    if baked is not None:                                        # one engine material (the baked texture set)
-        ob.data.materials.clear()
-        ob.data.materials.append(baked)
-        for p in ob.data.polygons:
-            p.material_index = 0
-    ob['gm_skin_of'] = asset
-    return ob
+def _page(D):
+    lines = ['# %s - handoff to Senior Animator' % D['asset'], '',
+             '- File: `%s`, %d parts tagged `gm_asset = %s` (mesh only: no skeleton, no weights)' % (D['blend'] or '(unsaved)', len(D['meshes']), D['asset']),
+             '- Facing %s, %s up, metres, height %s m, bind pose %s%s' % (D['facing'], D['up'], D.get('height'), D.get('pose'),
+                 ', upper arm %s deg from vertical' % D['arm_angle_deg'] if 'arm_angle_deg' in D else ''),
+             '- %s. Style %s, engine %s' % ('Skin that bends' if D.get('deforming') else 'Rigid parts', D.get('style'), D.get('engine'))]
+
+    def table(title, rows):
+        if rows:
+            lines.extend(['', '## ' + title, ''] + rows)
+    show = lambda v: json.dumps(v) if isinstance(v, (dict, list)) else str(v)
+    for title, key in (('Joints (m, left side and middle)', 'landmarks'), ('Joint chains (m)', 'chains'), ('Rigid parts and what they belong to', 'rigid'),
+                       ('Clothes and the skin they follow', 'clothes'),
+                       ('Loose parts', 'loose'), ('Pivots of moving props', 'pivots'), ('Face', 'face')):
+        table(title, ['- %s: %s' % (k, show(v)) for k, v in (D.get(key) or {}).items()])
+    if not D.get('face'):
+        table('Face', ['- nothing in the face moves, on purpose'])
+    table('Regions (vertex groups)', ['- ' + r for r in D.get('regions') or []])
+    table('Notes', ['- ' + n for n in D.get('notes') or []])
+    table('Check', ['- ' + x for x in D['check']['errors'] + D['check']['warnings']] or ['- clean'])
+    table('Next', ['- Senior Animator: skeleton, weights, face, pose tests, controls, clips and the SK_ export. A mesh that cannot bend comes',
+                   '  back as from_animator.md in this asset folder.'])
+    return '\n'.join(lines) + '\n'
 
 
-def _bind(ob, arm):
-    md = ob.modifiers.get('Armature') or ob.modifiers.new('Armature', 'ARMATURE')
-    md.object = arm
-    ob.parent = arm
-    ob.matrix_parent_inverse = arm.matrix_world.inverted()
+# ---------------------------------------------------------------- older assets (skeleton and skin now live in the animator)
+OLD = ('biped', 'build_skeleton', 'nearest_bone', 'part_map', 'skin_rigid', 'skin_auto', 'check', 'pose_test', '_mirror', '_seg_dist',
+       '_coll', '_joined_copy', '_bind', '_hide_parts')
 
 
-def _hide_parts(asset, hide=True):
-    """Source parts stay editable but hidden once the skinned mesh exists; tagged so model_export still finds them."""
-    for o in _parts(asset):
-        o.hide_set(hide)
-        o.hide_render = hide
-        o['gm_skin_hidden'] = hide
+def _forward():
+    """Thin forwarder: the old names of this file, from the animator's skeleton_builder.py and skin_weights.py."""
+    a = animator_dir()
+    paths = [os.path.join(a, 'scripts', n + '.py') for n in ('skeleton_builder', 'skin_weights')] if a else []
+    if paths and all(os.path.isfile(p) for p in paths):
+        both = {}
+        for p in paths:
+            both.update(_load(p))
+        return {n: both[n] for n in OLD}
+
+    def missing(name):
+        def fn(*a, **k):
+            raise RuntimeError('%s() moved to the senior-animator skill. Install that skill next to senior-modeler (same folder) to run '
+                               'this older handoff.' % name)
+        return fn
+    return {n: missing(n) for n in OLD}
 
 
-def skin_rigid(asset, rules=None, mesh_name=None):
-    """Rigid skin: every part's vertices 100% on one bone (wooden toys, robots, armour). Source parts stay as the
-    editable model (hidden); re-run after model changes."""
-    arm = bpy.data.objects['%s_SK' % asset]
-    pm = part_map(asset, rules, arm)
-    ob = _joined_copy(asset, mesh_name or asset, pm)
-    _bind(ob, arm)
-    _hide_parts(asset)
-    return dict(mesh=ob.name, parts=len(pm), bones_used=sorted(set(pm.values())), map=pm)
+globals().update(_forward())
 
 
-def skin_auto(asset, mesh_name=None):
-    """Soft skin: automatic (bone heat) weights on the joined mesh. Check the pose test - heat weighting fails on
-    non-manifold or intersecting parts; fix those or fall back to skin_rigid for the offending parts."""
-    arm = bpy.data.objects['%s_SK' % asset]
-    ob = _joined_copy(asset, mesh_name or asset, {})
-    vl = bpy.context.view_layer
-    for o in vl.objects:
-        o.select_set(o in (ob, arm))
-    vl.objects.active = arm
-    with bpy.context.temp_override(active_object=arm, object=arm, selected_objects=[ob, arm],
-                                   selected_editable_objects=[ob, arm]):
-        bpy.ops.object.parent_set(type='ARMATURE_AUTO')
-    _hide_parts(asset)
-    return dict(mesh=ob.name)
-
-
-# ---------------------------------------------------------------- QA
-def check(asset, mesh_name=None, rigid=None):
-    me_ob = bpy.data.objects[mesh_name or asset]
-    arm = bpy.data.objects['%s_SK' % asset]
-    me = me_ob.data
-    names = {g.index: g.name for g in me_ob.vertex_groups}
-    deform = {b.name for b in arm.data.bones if b.use_deform}
-    unweighted, multi, used = 0, 0, set()
-    for v in me.vertices:
-        ws = [(names[g.group], g.weight) for g in v.groups if g.weight > 1e-4 and names.get(g.group) in deform]
-        if not ws:
-            unweighted += 1
-        if len(ws) > 1:
-            multi += 1
-        used |= {n for n, _ in ws}
-    errors, warnings = [], []
-    if unweighted:
-        errors.append('%d vertices without deform weights' % unweighted)
-    if rigid and multi:
-        errors.append('%d vertices on more than one bone (rigid skin expected)' % multi)
-    if any(abs(s - 1) > 1e-4 for s in list(arm.scale) + list(me_ob.scale)):
-        errors.append('armature/mesh scale is not 1')
-    if arm.matrix_world != Matrix.Identity(4):
-        warnings.append('armature object is not at the origin with identity rotation')
-    short = [b.name for b in arm.data.bones if b.length < 0.005]
-    if short:
-        errors.append('near-zero-length bones %s' % short)
-    unused = sorted(deform - used - {'root'})
-    if unused:
-        warnings.append('deform bones without vertices (fine for root/helpers): %s' % unused)
-    leaked = [b.name for b in arm.data.bones if b.name.startswith(('CTRL_', 'MCH_', 'SNAP_'))]
-    tokens = sorted({b.name[:2] for b in arm.data.bones if b.name[:2] in ('L_', 'R_')})
-    return dict(ok=not errors, errors=errors, warnings=warnings, bones=len(arm.data.bones), deform_bones=len(deform),
-                verts=len(me.vertices), tris=sum(len(p.vertices) - 2 for p in me.polygons), side_tokens=tokens,
-                animator_controls_present=bool(leaked))
-
-
-def pose_test(asset, poses, path, views=('front', 'front3q', 'left'), mesh_name=None):
-    """Rotate bones (degrees, pose-bone local Euler XYZ), render a clay sheet through the Preview stage, reset."""
-    arm = bpy.data.objects['%s_SK' % asset]
-    rs = {}
-    rs.update(_lib('review_stage'))
-    rs['setup']([mesh_name or asset], asset=asset)
-    keep = {}
-    try:
-        for bn, rot in poses.items():
-            pb = arm.pose.bones[bn]
-            keep[bn] = (pb.rotation_mode, tuple(pb.rotation_euler))
-            pb.rotation_mode = 'XYZ'
-            pb.rotation_euler = [math.radians(a) for a in rot]
-        bpy.context.view_layer.update()
-        r = rs['sheet'](path, views=views, mode='clay', label='%s  pose test' % asset)
-    finally:
-        for bn, (mode, eul) in keep.items():
-            pb = arm.pose.bones[bn]
-            pb.rotation_euler = eul
-            pb.rotation_mode = mode
-    return r
-
-
-# ---------------------------------------------------------------- notes
 def write_handoff(asset, slug, info, asset_dir=None):
-    """assets/<slug>/handoff.md (modeler side) + <senior-animator>/assets/<slug>/handoff_from_modeler.md (the
-    animator's own notes.md is never touched). If the animator skill is not installed next to this one, only the
-    modeler copy is written and `animator` is None - tell the user where to put the skill."""
+    """Notes of an older handoff.py that still rigs its asset: handoff.md here + handoff_from_modeler.md for the animator."""
     arm = bpy.data.objects['%s_SK' % asset]
     lines = ['# %s - handoff to Senior Animator' % asset, '',
              '- File: `%s`' % (bpy.data.filepath or '(unsaved - save first)'),
@@ -377,15 +328,12 @@ def write_handoff(asset, slug, info, asset_dir=None):
               '3. Ask the animation style + clip list, then clips.py / export.py (SK_%s.fbx first).' % asset]
     text = '\n'.join(lines) + '\n'
     asset_dir = asset_dir or os.path.join(os.path.dirname(_here), 'assets', slug)
-    p1 = os.path.join(asset_dir, 'handoff.md')
-    with open(p1, 'w', encoding='utf-8') as fh:
-        fh.write(text)
     adir = animator_dir()
-    p2 = None
-    if adir:
-        cdir = os.path.join(adir, 'assets', slug)
-        os.makedirs(cdir, exist_ok=True)
-        p2 = os.path.join(cdir, 'handoff_from_modeler.md')
-        with open(p2, 'w', encoding='utf-8') as fh:
-            fh.write(text)
-    return dict(modeler=p1, animator=p2)
+    out = dict(modeler=os.path.join(asset_dir, 'handoff.md'),
+               animator=os.path.join(adir, 'assets', slug, 'handoff_from_modeler.md') if adir else None)
+    for p in out.values():
+        if p:
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, 'w', encoding='utf-8') as fh:
+                fh.write(text)
+    return out

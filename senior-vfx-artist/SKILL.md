@@ -26,6 +26,6 @@ Find the shape the viewer must recognize at the intended scale. Read any supplie
 Use the existing shared names and revision when collaborating. Each task can also stand alone.
 
 - **senior-producer** tracks scope, revision, dependencies and review. **senior-game-designer** defines the warning window, safe area, hit and end of danger.
-- **senior-concept-ui-artist** provides shape language, palette and HUD constraints. **senior-modeler** provides surface scale, UVs, pivots and attachment locations.
-- **senior-animator** supplies clip rate, event frame, socket and travel direction. **senior-cinematic-artist** supplies shot ID, camera, retime and cue sheet. **senior-sound-designer** shares the same impact event and tail timing.
+- **senior-concept-ui-artist** provides shape language, palette and HUD constraints. **senior-modeler** provides surface scale, UVs and pivots, and sockets on static props.
+- **senior-animator** supplies clip rate, event frame, sockets on character bones and travel direction. **senior-cinematic-artist** supplies shot ID, camera, retime and cue sheet. **senior-sound-designer** shares the same impact event and tail timing.
 - **senior-gameplay-engineer** receives file paths, channel and frame mapping, event names, anchors and any requested effect controls. Gameplay owns damage, collision, targeting and replication. Keep that logic out of the art.

@@ -18,8 +18,10 @@ FILES = lib['export'](
     only=globals().get('ONLY'),
     skip_mesh=globals().get('SKIP_MESH', False),
     # opts=dict(my_fbx_version='FBX201400'),                 # exporter overrides if the project needs them
+    # Unreal: the armature carries its target from skeleton.py, so node name, settings and the check of the files come by themselves
 )
 REPORT = lib['verify']([f for f in FILES if os.path.basename(f).startswith('SK_') or os.path.basename(f) == 'Idle.fbx'],
                        probe_bone='TODO_body_bone', probe_frames=(0,))
+REPORT['engine'] = lib.get('ENGINE_CHECK')                    # skeleton fitted from the engine: names, parents, axes read from the files
 REPORT['written'] = [os.path.basename(f) for f in FILES]
 print(REPORT)

@@ -6,8 +6,12 @@
 #   print(qa['summary'](rep))
 # BRIEF keys used (all optional): name, style, asset_type, textures ('pbr'|'palette'|'none'), tri_budget (max) or
 # (min, max), size_m (x, y, z) or height_m, origin ('base'|'center'|'world'), ground (True: rests on z=0),
-# texture_res, margin_px, allow_uv_overlap, print3d (watertight + no self-intersections), deforming (character).
-import bpy, bmesh, math, os, re
+# texture_res, margin_px, allow_uv_overlap, print3d (watertight + no self-intersections), deforming (character),
+# two_sided (cards and cloth drawn from both sides: patterns or True), floating (patterns of parts that hang in the air on purpose),
+# landmarks ({joint: (x, y, z)}: rings at the joints), face (True, or dict(eyes=, teeth_up=, teeth_low=, tongue=, mouth= part patterns)),
+# strict (True: open backs and floating parts are errors; briefs from before these checks only get warnings).
+import bpy, bmesh, math, os, re, fnmatch
+import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
@@ -103,6 +107,305 @@ def _bounds(objs, dg):
     hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
     return lo, hi
 
+# ---------------------------------------------------------------- what only a look from behind, below or inside shows
+def _soup(objs):
+    """All parts in one world-space mesh: points, faces, object number and shell number of each face."""
+    dg = bpy.context.evaluated_depsgraph_get()
+    pts, faces, owner = [], [], []
+    for k, o in enumerate(objs):
+        ev = o.evaluated_get(dg)
+        me = ev.to_mesh()
+        n, m = len(pts), o.matrix_world
+        pts += [m @ v.co for v in me.vertices]
+        turn = -1 if m.determinant() < 0 else 1
+        faces += [tuple(n + i for i in p.vertices)[::turn] for p in me.polygons]
+        owner += [k] * len(me.polygons)
+        ev.to_mesh_clear()
+    up = list(range(len(pts)))
+
+    def top(i):
+        while up[i] != i:
+            up[i] = up[up[i]]
+            i = up[i]
+        return i
+    for f in faces:
+        a = top(f[0])
+        for i in f[1:]:
+            up[top(i)] = a
+    ids = {}
+    shell = [ids.setdefault(top(f[0]), len(ids)) for f in faces]
+    return pts, faces, owner, shell
+
+
+WAYS = [Vector((math.sin(math.radians(az)) * math.cos(math.radians(el)), -math.cos(math.radians(az)) * math.cos(math.radians(el)),
+                math.sin(math.radians(el)))) for el, n in ((0, 8), (35, 6), (-35, 6), (80, 2), (-80, 2)) for az in np.arange(n) * 360 / n]
+
+
+def seen_backs(objs, below=True, grid=56):
+    """{object: share of its visible picture that shows the back of a face}, looked at from all around. Engines do not draw
+    backs, so each one is a hole in the game."""
+    objs = _objs(objs)
+    pts, faces, owner, _ = _soup(objs)
+    if not faces:
+        return {}
+    tree = BVHTree.FromPolygons(pts, faces)
+    p = np.array(pts)
+    mid = Vector((p.min(0) + p.max(0)) / 2)
+    r = float(np.linalg.norm(np.ptp(p, axis=0))) / 2
+    seen, back = [0] * len(objs), [0] * len(objs)
+    for w in WAYS:
+        if not below and w.z < -0.1:
+            continue
+        q = w.to_track_quat('Z', 'Y')
+        x, y = q @ Vector((1, 0, 0)), q @ Vector((0, 1, 0))
+        for i in range(grid):
+            for j in range(grid):
+                a, b = ((k + 0.5) / grid * 2 - 1 for k in (i, j))
+                hit = tree.ray_cast(mid + (x * a + y * b) * r + w * 2 * r, -w)
+                if hit[2] is not None:
+                    seen[owner[hit[2]]] += 1
+                    back[owner[hit[2]]] += hit[1].dot(w) < -0.02
+    return {o.name: round(b / s, 4) for o, s, b in zip(objs, seen, back) if s >= 40}
+
+
+def loose_shells(objs, tol):
+    """Groups of pieces that do not touch the rest: [(object of the largest, centre, size)], and thin strings in the same form."""
+    objs = _objs(objs)
+    pts, faces, owner, shell = _soup(objs)
+    n = max(shell, default=-1) + 1
+    P = np.array(pts)
+    own, of = {}, {}
+    area = np.zeros(n)
+    for f, k, s in zip(faces, owner, shell):
+        own[s] = k
+        of.setdefault(s, []).append(f)
+        a = P[list(f)]
+        area[s] += 0.5 * np.linalg.norm(sum(np.cross(a[i] - a[0], a[i + 1] - a[0]) for i in range(1, len(a) - 1)))
+    used = {s: P[sorted({i for f in fs for i in f})] for s, fs in of.items()}
+    size = {s: np.ptp(v, axis=0) for s, v in used.items()}
+    up = list(range(n))
+
+    def top(i):
+        while up[i] != i:
+            i = up[i]
+        return i
+    tree = BVHTree.FromPolygons(pts, faces)
+    for a, b in {(shell[a], shell[b]) for a, b in tree.overlap(tree) if shell[a] < shell[b]}:
+        up[top(a)] = top(b)
+    # what does not cut into a neighbour can still lie close to one ...
+    of_point = {i: s for f, s in zip(faces, shell) for i in f}
+    for i, s in of_point.items():
+        for h in tree.find_nearest_range(pts[i], tol):
+            if top(shell[h[2]]) != top(s):
+                up[top(s)] = top(shell[h[2]])
+    # ... or inside one (an eyeball in its socket)
+    groups = {}
+    for s in range(n):
+        groups.setdefault(top(s), []).append(s)
+    for g in sorted(groups.values(), key=lambda g: sum(area[s] for s in g))[:-1][-60:]:
+        inside = set(g)
+        rest = [i for i, s in enumerate(shell) if s not in inside]
+        other = BVHTree.FromPolygons(pts, [faces[i] for i in rest])
+        big = used[max(g, key=lambda s: area[s])]
+        some = [big.mean(0)] + list(big[::max(1, len(big) // 12)])
+        if sum(_within(other, Vector(q)) for q in some) > 0.3 * len(some):
+            up[top(g[0])] = top(shell[rest[other.find_nearest(Vector(big[0]))[2]]])
+    main = top(max(range(n), key=lambda s: area[s])) if n else None
+    row = lambda s: (objs[own[s]], [round(float(x), 3) for x in used[s].mean(0)], round(float(size[s].max()), 4))
+    lost = {}
+    for s in sorted(range(n), key=lambda s: -area[s]):
+        if top(s) != main:
+            lost.setdefault(top(s), s)                     # one row for each group, with its largest piece
+    free = [row(s) for s in lost.values()]
+    whole = float(np.ptp(P, axis=0).max()) if n else 0
+    thin = []
+    for s in range(n):
+        length = float(np.linalg.norm(size[s]))
+        wide = area[s] / max(math.pi * length, 1e-9)
+        if length > 0.05 * whole and wide < 0.003 * whole and length > 20 * wide:
+            thin.append(row(s))
+    return free, thin
+
+
+def _within(tree, p):
+    """Is a point inside the surface? Rays count the backs they leave through against the fronts they enter, so parts that
+    overlap do not matter. Two of three rays decide."""
+    n = 0
+    for d in ((0.31, 0.12, 0.94), (-0.82, 0.55, 0.17), (0.23, -0.95, 0.21)):
+        d, q, depth = Vector(d).normalized(), p.copy(), 0
+        for _ in range(64):
+            at, normal, face, far = tree.ray_cast(q, d)
+            if face is None:
+                break
+            depth += 1 if normal.dot(d) > 0 else -1
+            q = at + d * 1e-5
+        n += depth > 0
+    return n >= 2
+
+
+def outside(objs, points, tol):
+    """{name: distance} of the points that lie outside the model by more than tol."""
+    pts, faces, _, _ = _soup(_objs(objs))
+    tree = BVHTree.FromPolygons(pts, faces)
+    out = {}
+    for k, p in points.items():
+        d = tree.find_nearest(Vector(p))[3]
+        if d is not None and d > tol and not _within(tree, Vector(p)):
+            out[k] = round(d, 4)
+    return out
+
+
+LIMB_JOINTS = (('shoulder', 'clavicle', 'elbow', 5), ('elbow', 'shoulder', 'wrist', 3), ('wrist', 'elbow', 'hand_tip', 3), ('hip', None, 'knee', 5),
+               ('knee', 'hip', 'ankle', 3), ('ankle', 'knee', 'ball', 3)) + tuple(
+               (f + '_%d' % k, None, f + '_%s' % n, 3) for f in ('thumb', 'index', 'middle', 'ring', 'pinky') for k, n in ((2, 3), (3, 'tip')))
+
+
+def joint_rings(objs, lm):
+    """Sentences for each joint with too few rings of edges to bend: 3 at elbow, knee, wrist, ankle, knuckle, 5 at shoulder, hip."""
+    pts, faces, _, _ = _soup(_objs(objs))
+    P = np.array(pts)
+    E = np.array(sorted({tuple(sorted((a, b))) for f in faces for a, b in zip(f, f[1:] + f[:1])}))
+    out = []
+    for name, _, nxt, need in LIMB_JOINTS:
+        if name not in lm or nxt not in lm:
+            continue
+        c, t = np.array(lm[name], float), np.array(lm[nxt], float)
+        size = np.linalg.norm(t - c)
+        way = (t - c) / size
+        q = P - c
+        x = q @ way
+        d = np.linalg.norm(q - np.outer(x, way), axis=1)
+        # the thickness of the limb a little past the joint
+        near = d[(x > 0) & (x < 0.5 * size) & (d < 0.45 * size)]
+        if len(near) < 6:
+            near = d[(np.abs(x) < 1.1 * size) & (d < 0.45 * size)]
+        if len(near) < 6:
+            continue
+        r = float(np.median(near))
+        reach = 0.6 * r if need == 3 else r
+        a, b = E[:, 0], E[:, 1]
+        lo, hi = np.minimum(x[a], x[b]), np.maximum(x[a], x[b])
+        step = np.linalg.norm(P[a] - P[b], axis=1)
+        on = (lo < reach) & (hi > -reach) & (d[a] < 2 * r) & (d[b] < 2 * r) & (hi - lo > 0.6 * step)
+        rings = 1 + 2 * reach / max(float(np.percentile((hi - lo)[on], 30)), 1e-9) if on.any() else 0
+        if rings < need - 0.5:
+            out.append('%s: about %d rings across the joint, it needs %d to bend' % (name, round(rings), need))
+    return out
+
+
+FACE_PARTS = dict(eyes=['*Eye*', '*eye*'], teeth_up=['*Teeth*Up*', '*Up*Teeth*'], teeth_low=['*Teeth*Low*', '*Low*Teeth*'], tongue=['*Tongue*', '*tongue*'])
+NOT_EYES = ('*lid*', '*Lid*', '*brow*', '*Brow*', '*lash*', '*Lash*')
+
+
+def face_parts(objs, spec=True):
+    """Can this face move? Round eyeballs of their own on both sides (error), teeth and tongue as own parts, rings in the upper
+    lid (warnings). spec: True, or {kind: pattern, [patterns] or None (has none)}; eyes may be dict(center, radius, part, lids)."""
+    S = dict(FACE_PARTS, **{k: v for k, v in (spec if isinstance(spec, dict) else {}).items() if k != 'lids'})
+    objs = _objs(objs)
+    errors, warnings, eyes = [], [], []
+    name = lambda o: o.get('gm_part', o.name)
+    for kind, want in S.items():
+        if not want:
+            continue
+        rows = [want] if isinstance(want, (str, dict)) else want
+        pats = [(r.get('part') or '*Eye*') if isinstance(r, dict) else r for r in rows]
+        pats += [p[:-1] + 'R' for r, p in zip(rows, pats) if isinstance(r, dict) and p.endswith('_L')]
+        hit = [o for o in objs if any(fnmatch.fnmatch(name(o), p) for p in pats)]
+        if kind != 'eyes':
+            if not hit:
+                warnings.append('face: no part for %s (%s)' % (kind, ', '.join(pats)))
+            continue
+        hit = [o for o in hit if not any(fnmatch.fnmatch(name(o), p) for p in NOT_EYES)]
+        for o in hit:
+            pts, faces, _, shell = _soup([o])
+            P = np.array(pts)
+            for s in set(shell):
+                fs = [f for f, k in zip(faces, shell) if k == s]
+                v = P[sorted({i for f in fs for i in f})]
+                ends = {}
+                for f in fs:
+                    for a, b in zip(f, f[1:] + f[:1]):
+                        ends[frozenset((a, b))] = ends.get(frozenset((a, b)), 0) + 1
+                c = (v.min(0) + v.max(0)) / 2
+                d = np.linalg.norm(v - c, axis=1)
+                eyes.append(dict(part=name(o), center=c, radius=float(d.mean()), round=len(v) > 20 and d.std() < 0.08 * d.mean() and
+                                 np.ptp(v, axis=0).max() < 1.25 * np.ptp(v, axis=0).min(), closed=min(ends.values()) > 1))
+        good = [e for e in eyes if e['round']]
+        if not hit:
+            errors.append('face: no eyeballs of their own (%s); eyes that are part of the head cannot look or blink' % ', '.join(pats))
+        elif not good:
+            errors.append('face: %s is not round; lids can only slide over a ball' % ', '.join(sorted({e['part'] for e in eyes})))
+        for e in good:
+            if not e['closed']:
+                warnings.append('face: eyeball %s is open at the back (fine when nothing ever shows it)' % e['part'])
+            m = e['center'] * (-1, 1, 1)
+            if abs(m[0]) > 0.5 * e['radius'] and not any(np.linalg.norm(o['center'] - m) < 0.5 * e['radius'] for o in good):
+                warnings.append('face: eyeball %s has no partner on the other side' % e['part'])
+        for r in rows:
+            if isinstance(r, dict) and good:
+                c = np.array(r['center'], float)
+                e = min(good, key=lambda e: np.linalg.norm(e['center'] - c))
+                if np.linalg.norm(e['center'] - c) > 0.15 * e['radius'] or abs(e['radius'] - r['radius']) > 0.15 * e['radius']:
+                    errors.append('face: the eyeball is at %s radius %.4f, not where the handoff says' % ([round(float(x), 4) for x in e['center']], e['radius']))
+    lids = spec.get('lids') if isinstance(spec, dict) else None
+    if lids and eyes:
+        c, up = min(((e['center'], np.array(lids['up'], float)) for e in eyes), key=lambda k: np.linalg.norm(k[0] - k[1]))
+        r = np.linalg.norm(up - c)
+        q = np.array(_soup([o for o in objs if name(o) not in {e['part'] for e in eyes}])[0]) - c
+        a0 = math.atan2(up[2] - c[2], c[1] - up[1])
+        a = np.degrees(np.arctan2(q[:, 2], -q[:, 1]) - a0)
+        a = np.sort(a[(np.abs(q[:, 0]) < 0.4 * r) & (np.linalg.norm(q, axis=1) < 1.5 * r) & (a > -4) & (a < 60)])
+        rings = 1 + int((np.diff(a) > 3).sum()) if len(a) else 0
+        if rings < 3:
+            warnings.append('face: the upper lid has %d rings above its edge, it needs 3 to close smoothly' % rings)
+    return dict(errors=errors, warnings=warnings, eyes=len([e for e in eyes if e['round']]))
+
+
+def _facets(o, dg):
+    """Share of the surface that is shaded flat although it is part of a curve."""
+    bm = _eval_bm(o, dg)
+    lo, hi = math.radians(3), math.radians(35)
+    bad = sum(f.calc_area() for f in bm.faces if not f.smooth and any(lo < e.calc_face_angle(0) < hi for e in f.edges))
+    whole = sum(f.calc_area() for f in bm.faces)
+    bm.free()
+    return bad / max(whole, 1e-12)
+
+
+def _shape_checks(objs, B, size, per, dg):
+    """The checks above against the brief: (findings that a strict brief blocks on, errors, warnings)."""
+    found, errors, warnings = [], [], []
+    kind = B.get('asset_type', 'prop')
+    match = lambda o, pats: pats is True or any(fnmatch.fnmatch(o.get('gm_part', o.name), p) for p in pats or ())
+    if any(m['boundary_edges'] or m['flipped_faces'] for m in per.values()):
+        below = kind in ('character', 'weapon', 'vehicle')
+        bad = {n: s for n, s in seen_backs(objs, below).items() if s > 0.01 and not match(bpy.data.objects[n], B.get('two_sided'))}
+        for n, s in sorted(bad.items(), key=lambda k: -k[1])[:8]:
+            found.append('%s: %.0f%% of what can be seen of it is the back of open faces, a hole in the engine (close it, or two_sided)' % (n, 100 * s))
+    if kind != 'environment' and B.get('export', {}).get('join', True) and objs:
+        free, thin = loose_shells(objs, 0.004 * max(size))
+        free = [f for f in free if not match(f[0], B.get('floating'))]
+        if free:
+            found.append('%d pieces or groups touch nothing: %s' % (len(free), [(o.name, c) for o, c, _ in free[:5]]))
+        if thin:
+            warnings.append('%d thin strings (%s): thicken or remove what does not belong there' % (len(thin), [(o.name, c) for o, c, _ in thin[:5]]))
+    if B.get('landmarks') and B.get('deforming'):
+        warnings += joint_rings(objs, B['landmarks'])
+    if B.get('face'):
+        r = face_parts(objs, B['face'])
+        errors += r['errors']
+        warnings += r['warnings']
+    elif 'face' in B and B.get('asset_type') == 'character':
+        eyes = [n for n in (o.get('gm_part', o.name) for o in objs) if re.match(r'(.*_)?Eye(ball)?s?(_|$)', n)]
+        if eyes:
+            warnings.append("face: the brief says face=None, but there are eyes (%s). Even a blink needs the brief's face" % ', '.join(eyes))
+    if B.get('style') in ('stylized', 'realistic', 'cartoon', 'anime'):
+        for o in objs:
+            s = _facets(o, dg)
+            if s > 0.02 and sum(p.use_smooth for p in o.data.polygons) >= 0.2 * len(o.data.polygons):     # all flat: reported above
+                warnings.append('%s: %.0f%% of the surface shows flat facets on a curve - shade smooth' % (o.name, 100 * s))
+    return found, errors, warnings
+
+
 
 def qa(objs, brief=None, uv_res=512, uv=True):
     """Full model QA against the brief. errors = must fix before export; warnings = judge per style/asset type.
@@ -173,6 +476,10 @@ def qa(objs, brief=None, uv_res=512, uv=True):
         if asset and not o.name.startswith(asset):
             warnings.append(tag + 'name does not start with the asset name %s' % asset)
     # whole-asset checks
+    found, e, w = _shape_checks(objs, B, size, per, dg)
+    (errors if B.get('strict') else warnings).extend(found)
+    errors += e
+    warnings += w
     budget = B.get('tri_budget')
     if budget:
         bmin, bmax = (0, budget) if isinstance(budget, (int, float)) else budget
@@ -210,10 +517,11 @@ def qa(objs, brief=None, uv_res=512, uv=True):
     margin = B.get('margin_px', 8) * uv_res / float(res)
     u = uv['uv_qa'](objs, res=uv_res, margin_px=max(1, int(round(margin))), allow_overlap=B.get('allow_uv_overlap', False))
     errors += ['UV: ' + e for e in u['errors']]
-    warnings += ['UV: ' + w for w in u['warnings']]
+    palette = B.get('textures') == 'palette'               # every face sits in the middle of a colour field: no fill, density or mips to judge
+    warnings += ['UV: ' + w for w in u['warnings'] if not (palette and w.startswith('UV space only'))]
     td = uv['texel_density'](objs, res)
     want = B.get('texel_px_m')
-    if want and td['overall'] and td['overall'] < 0.8 * want:
+    if want and not palette and td['overall'] and td['overall'] < 0.8 * want:
         warnings.append('texel density %.0f px/m < target %d at %d px: raise texture_res, pack tighter or accept'
                         % (td['overall'], want, res))
     if B.get('textures', 'pbr') != 'none':
@@ -228,7 +536,7 @@ def qa(objs, brief=None, uv_res=512, uv=True):
             if not im.packed_file and p and not os.path.exists(p) and not im.is_dirty:
                 errors.append('missing texture file %s' % p)
             w, h = im.size
-            if w and (w & (w - 1) or h & (h - 1)):
+            if w and not palette and (w & (w - 1) or h & (h - 1)):
                 warnings.append('texture %s is %dx%d (not power of two)' % (im.name, w, h))
     stats = dict(objects=len(objs), size_m=[round(x, 4) for x in size], lowest_z=round(lo.z, 4), **tot,
                  quad_share=round(tot['quads'] / max(1, tot['faces']), 3), uv=u['stats'], texel_density_px_m=td['overall'],

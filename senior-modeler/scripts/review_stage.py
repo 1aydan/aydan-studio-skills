@@ -16,7 +16,7 @@
 # Modes: clay (Workbench studio, cavity, shadows)   silhouette (black on white, for shape/concept checks)
 #        wire (clay + edge overlay)   parts (one colour + number per object, legend returned - "part 4 is too thin")
 #        material (EEVEE, the asset's materials)   uv (EEVEE checker override)   normals (blue front / red back faces)
-# Views: front back left right top (orthographic), front3q right3q back3q hero (perspective), or (azimuth, elevation,
+# Views: front back left right top (orthographic, also bottom), front3q right3q back3q hero under3q (perspective), or (azimuth, elevation,
 #        ortho). Azimuth is measured from the asset's front toward ITS left. `front` = the axis the asset faces.
 import bpy, math, os, json
 import numpy as np
@@ -42,8 +42,9 @@ _io.update(_lib('img_io'))
 VIEWS = {
     'front': (0, 0, True), 'back': (180, 0, True), 'left': (90, 0, True), 'right': (-90, 0, True), 'top': (0, 90, True),
     'front3q': (35, 14, False), 'right3q': (-35, 14, False), 'back3q': (145, 18, False), 'hero': (28, 4, False),
-    'low3q': (35, -10, False), 'high3q': (35, 40, False),
+    'low3q': (35, -10, False), 'high3q': (35, 40, False), 'bottom': (0, -90, True), 'under3q': (145, -35, False),
 }
+HIDDEN_SIDES = ('back', 'right', 'under3q', 'bottom')
 FRONT_VEC = {'-Y': (0, -1, 0), '+Y': (0, 1, 0), '-X': (-1, 0, 0), '+X': (1, 0, 0)}
 CLAY = (0.72, 0.71, 0.69, 1.0)
 BG_DARK = (0.105, 0.11, 0.125)
@@ -521,7 +522,7 @@ def render(path, view='front3q', mode='clay', hud=True, label=None, samples=32, 
     keep_col = {o.name: tuple(o.color) for o in objs}
     vl = bpy.context.view_layer
     temp, legend = [], None
-    hide_floor = mode in ('silhouette', 'uv', 'normals') or (not isinstance(view, str) and view[1] < -2) or view == 'low3q'
+    hide_floor = mode in ('silhouette', 'uv', 'normals') or (VIEWS[view] if isinstance(view, str) else view)[1] < -2
     show_hud = hud and mode not in ('silhouette', 'uv', 'normals')
     for o in stage_floor:
         if o:
@@ -712,9 +713,10 @@ def revision_dir(asset=None, out_root=None, new=True):
 
 
 def review(asset=None, modes=('clay', 'wire', 'material'), views=('front', 'left', 'back', 'front3q'), note='',
-           concept=None, closeups=None, uv=None, scale=0.5):
+           concept=None, closeups=None, uv=None, scale=0.5, hidden_sides=None):
     """Standard revision pack in <out_root>/renders/r##/: one sheet per mode (+ uv/normals sheets if asked),
     concept comparisons, close-ups. concept: {view: image_path or (image_path, crop)}. closeups: {name: (view, target)}.
+    hidden_sides: back, right side and underside in clay + normals; None = in the final review (modes with 'normals').
     Returns paths + concept scores; show the sheets to the user and record the revision in notes.md."""
     st = _state()
     asset = asset or st['asset']
@@ -727,6 +729,10 @@ def review(asset=None, modes=('clay', 'wire', 'material'), views=('front', 'left
         out['sheets'][m] = r['path']
         if r.get('legend'):
             out['legend'] = r['legend']
+    if hidden_sides is None:
+        hidden_sides = 'normals' in modes
+    for m in ('clay', 'normals') if hidden_sides else ():    # back, right and underside: where holes and seams stay unseen
+        out['sheets']['hidden_' + m] = sheet(os.path.join(d, '%s_hidden_%s.png' % (rev, m)), views=HIDDEN_SIDES, mode=m, scale=scale)['path']
     if concept:
         cm = {}
         cm.update(_lib('concept_match'))

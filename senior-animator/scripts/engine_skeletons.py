@@ -139,9 +139,15 @@ BONES = [
     ('L_calf', 'calf_l', 'calf_l', 'LeftLowerLeg',           'LeftLowerLeg'),
     ('L_foot', 'foot_l', 'foot_l', 'LeftFoot',               'LeftFoot'),
     ('L_ball', 'ball_l', 'ball_l', 'LeftToes',               'LeftToes'),
-    # face (Unity and Godot only)
-    ('jaw', None, None, 'Jaw', 'Jaw'),
-    ('L_eye', None, None, 'LeftEye', 'LeftEye'),
+    # face (face_rig.py; the Unreal names are our own convention, the mannequins have no face bones)
+    ('jaw', 'jaw', 'jaw', 'Jaw', 'Jaw'),
+    ('L_eye', 'eye_l', 'eye_l', 'LeftEye', 'LeftEye'),
+    ('L_eyelid', 'eyelid_l', 'eyelid_l', None, None),
+    ('L_eyelid_low', 'eyelid_low_l', 'eyelid_low_l', None, None),
+    ('L_brow', 'brow_l', 'brow_l', None, None),
+    ('L_brow_out', 'brow_out_l', 'brow_out_l', None, None),
+    ('L_cheek', 'cheek_l', 'cheek_l', None, None),
+    ('L_mouth_corner', 'mouth_corner_l', 'mouth_corner_l', None, None),
     # quadruped only (convention)
     ('L_scapula', 'scapula_l', 'scapula_l', 'LeftShoulder',           'LeftShoulder'),
     ('L_hock', 'hock_l', 'hock_l', 'LeftHock',               'LeftHock'),
@@ -157,7 +163,7 @@ LISTS = {'Unreal 5': UE5_MANNY, 'Unreal 4': UE4_MANNEQUIN, 'Unity': UNITY_HUMANO
 ENGINES = COLUMNS + ('Generic',)
 SIDE_TOKENS = {'Unreal 5': ('_l', '_r'), 'Unreal 4': ('_l', '_r'), 'Unity': ('Left', 'Right'), 'Godot': ('Left', 'Right')}
 
-# senior-modeler's biped() names -> template names
+# skeleton_builder.py biped() names -> template names
 ALIASES = {'spine': 'spine_01', 'chest': 'spine_02', 'neck': 'neck_01'}
 # the humanoid every engine needs (Unity's 15 required bones)
 CORE = ['pelvis', 'spine_01', 'head'] + [s + b for s in ('L_', 'R_') for b in
@@ -201,8 +207,19 @@ def _table(engine):
 TABLES = {engine: _table(engine) for engine in COLUMNS}
 
 
-def rename(armature, engine, aliases=None):
+def _sided(name, engine):
+    """A bone of the character's own in the engine's style: L_ear_01 -> ear_01_l or LeftEar01, so controls and clips see its side."""
+    side, base = name[0], name[2:]
+    if engine.startswith('Unreal'):
+        return '%s_%s' % (base, side.lower())
+    for a, b in (('upperarm', 'upper_arm'), ('lowerarm', 'lower_arm'), ('thigh', 'upper_leg'), ('calf', 'lower_leg')):
+        base = base.replace(a, b)
+    return {'L': 'Left', 'R': 'Right'}[side] + ''.join(p[:1].upper() + p[1:] for p in base.split('_'))
+
+
+def rename(armature, engine, aliases=None, extras=False):
     """Rename deform bones to the engine's names; bones not in the table keep theirs. Blender updates vertex groups.
+    extras=True (skeleton.py does): L_ and R_ bones that are not in the table get the engine's side ending too.
     aliases: {bone: template name} for skeletons with other names, e.g. {'UpperArm.L': 'L_upperarm'}.
     Returns {old: new}. Run before the rig: rig configs and actions refer to deform bones by name."""
     import bpy
@@ -214,6 +231,8 @@ def rename(armature, engine, aliases=None):
         raise RuntimeError('Rename before building the rig: %s already has controls' % armature)
     aliases = dict(ALIASES, **(aliases or {}))
     plan = {n: TABLES[engine].get(aliases.get(n, n)) for n in names}
+    if extras:
+        plan = {n: new or (_sided(n, engine) if n[:2] in ('L_', 'R_') else None) for n, new in plan.items()}
     plan = {old: new for old, new in plan.items() if new and new != old}
     wanted = list(plan.values())
     clashes = sorted({n for n in wanted if wanted.count(n) > 1 or n in names})
@@ -239,6 +258,9 @@ def add_helpers(armature, engine):
         if joint not in eb or parent not in eb:          # a one-armed creature skips that side
             continue
         helpers.append((name, joint))
+        if name not in eb and arm.get('engine_fbx'):     # fitted from the engine's own mesh: it has all bones it needs
+            helpers.pop()
+            continue
         if name not in eb:
             b, src = eb.new(name), eb[joint]
             b.head, b.tail, b.roll = src.head.copy(), src.tail.copy(), src.roll

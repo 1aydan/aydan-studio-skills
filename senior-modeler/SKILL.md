@@ -1,6 +1,6 @@
 ---
 name: senior-modeler
-description: Model, block out, retopologize, UV, texture, review or export 3D assets in Blender via Blender MCP. Create props, environments, characters, creatures, weapons and vehicles in stylized, realistic, low-poly, cartoon or anime styles. Match concept art using proportions, palette and silhouette scoring. Build rerunnable scripted models, numbered revision sheets with overlays, UVs, baked PBR or palette textures, mesh and UV checks, verified FBX or GLB exports and presentation packs with turntables. Prepare a fitted skeleton, skin, pose test and notes for senior-animator. Supply scale, UV and attachment references for VFX.
+description: Model, block out, retopologize, UV, texture, review or export 3D assets in Blender via Blender MCP. Create props, environments, characters, creatures, weapons and vehicles in stylized, realistic, low-poly, cartoon or anime styles. Match concept art using proportions, palette and silhouette scoring. Build rerunnable scripted models, numbered revision sheets with overlays, UVs, baked PBR or palette textures, mesh and UV checks, verified FBX or GLB exports and presentation packs with turntables. Characters get a mesh in bind pose that can bend, with separate eyeballs, lids, teeth and tongue, and measured joints handed to senior-animator, who does everything after it. Use for "model a character"; not for rigging, skin weights, face rigs, posing or animation (senior-animator). Supply scale and UV references for VFX.
 ---
 
 # Senior Modeler - intake -> concept -> blockout -> model -> surface -> review/QA -> export -> present -> animator handoff
@@ -26,16 +26,18 @@ senior-modeler/
                                 present() team pack, compare_revisions(), cleanup()
     mesh_qa.py                  qa(objs, BRIEF), summary(), fix()
     model_export.py             export() Better FBX | Blender FBX | glb | obj, verify(), fbx_header()
-    handoff.py                  biped() + build_skeleton(), skin_rigid()/skin_auto(), check(), pose_test(), write_handoff()
+    handoff.py                  write() + check_handoff(): joints, stiff and loose parts, pivots, face numbers -> json + page for the animator
+    run.py                      runs any asset script without MCP, in a headless Blender
     img_io.py                   PNG read/write/tile/row (numpy, no PIL)
   templates/new_asset/          brief / build / surface / review / export / present / handoff .py + notes.md starters
   assets/<slug>/                one folder per asset = ALL of its working files (git-ignored):
-                                  scripts + notes.md (+ handoff.md), concept/, renders/ (r## revisions, present/),
+                                  scripts + notes.md (+ handoff.json/.md), concept/, renders/ (r## revisions, present/),
                                   textures/, export/ and the working <Name>.blend
   reference/styles/             stylized (default) | realistic | low_poly | cartoon | anime
   reference/asset_types/        prop | environment | character | weapon | vehicle  (sizes, construction, budgets, pivots)
   reference/concept_to_3d.md    reading and measuring concepts, fidelity targets, deviations
   reference/texturing.md        UV rules, texel density, maps/packing, normal-map conventions, naming
+  reference/blender_notes.md    pitfalls of masks, remeshing, baking, bevels, FBX and the Blender API
 ```
 ## Running scripts (portable - no hard-coded paths)
 `<skill>` = the folder that holds this SKILL.md. Start a new asset by copying `templates/new_asset/` to
@@ -69,7 +71,7 @@ Map anything the request already says (words below) and confirm it in one line; 
 4. **Target** (header "Target"): Game engine - Unreal (Recommended) | Unity/Godot | Render/portfolio | 3D print.
    Sets the budget (style + asset-type tables), units/axes, normal-map convention, export format.
 - **Characters also:** "Pose" T-pose vs A-pose (recommend A-pose unless the concept/skeleton/retarget needs T; see
-  `asset_types/character.md`), rigid parts vs one deforming mesh, rigged later (hand-off to Senior Animator).
+  `asset_types/character.md`), stiff parts vs skin that bends, and whether the face moves (decides how eyes, lids and mouth are built).
 - **Real size** when nothing gives it (concepts carry no scale) - suggest the asset-type default.
 - Concept art given? Ask only what the image cannot answer (hidden back side, materials, which details are mandatory).
 
@@ -133,17 +135,22 @@ them. Renders hide everything else in the scene and restore the scene's render s
 - Re-running `build.py` brings back live modifiers and source materials; re-run `surface.py` after it.
 
 ### Soft game mesh - `soft.py` (optional, replaces `surface.py`)
-For organic armour and creatures that must look sculpted rather than assembled. Build the detail in hard parts as usual, then
+For statues, armour and stiff creatures that must look sculpted rather than assembled. **Never for skin that bends**: the even
+quads ignore joints and are too coarse for fingers and faces. Build the detail in hard parts as usual, then
 `soft.py` fuses them into one soft surface, makes an even all-quad game mesh, and bakes colour, normal and AO back from the
-hard parts. Set `SEPARATE=('Cape',)` for anything that moves on its own, `FACES` for quads on the body. Trade-offs: the silhouette
-softens (expect IoU to drop 0.02-0.05), and fused armour stretches at joints instead of sliding, so test deformation early.
+hard parts. Set `SEPARATE=('Cape',)` for anything that moves on its own, `FACES` for quads on the body. Trade-off: the silhouette
+softens (expect IoU to drop 0.02-0.05).
 Colour bleeds from layers underneath if the cage is too big: start at `CAGE=0.012` of the height.
 
 ## 7. Review + QA - numbers, then eyes (`review.py STAGE='final'`)
 - `mesh_qa.qa(objs, BRIEF)`: transforms (scale 1, no negative scale), flipped/inside-out normals, loose/degenerate/
   duplicate geometry, non-manifold (errors for print), n-gons on deforming meshes, shading vs style, empty/unused
   material slots, names, tri budget, size vs brief, ground contact, origin placement, unit sanity, UV QA, texel
-  density vs target, missing/non-power-of-two textures. **Errors block export.**
+  density vs target, missing/non-power-of-two textures. Also what a front view hides: backs of open faces seen from outside,
+  parts that touch nothing, thin strings, facets on curves, rings at the `landmarks`, eyeballs when the brief names a `face`.
+  On purpose? `two_sided` / `floating` in the brief. `strict=True` (template) makes the first two errors. **Errors block export.**
+- **Look at the hidden sides**: the final review adds `hidden_clay` and `hidden_normals` (back, right, underside). Red = a hole in
+  the engine. Open them at full size, plus close-ups inside the mouth, sleeves and skirt.
 - Eyes: clay, wire, material, uv checker (squares even and square), normals (all blue), concept overlays, close-ups
   (`CLOSEUPS={'grip': ('front3q', 'Sword_Grip')}`), turntable (`turntable(png | mp4)`), before/after
   (`compare_revisions(name, 'r02', 'r03')`). A user-spotted problem means: sweep the whole asset for the same issue.
@@ -156,9 +163,9 @@ Colour bleeds from layers underneath if the cage is too big: start at `CAGE=0.01
 - Sockets: `export(..., sockets={'Muzzle': (x, y, z)})` (metres, export frame; per-asset data in brief.py) writes
   `SOCKET_<Name>` empties parented to the mesh; Unreal imports them as static-mesh sockets. `verify()` lists them.
 - `verify()` re-imports with the built-in importers (never Better FBX over MCP): tris, UVs, materials, size.
+- Smoothing data must be in the FBX (`mesh_smooth_type='FACE'`, Better FBX `FBXSDK`: both are the defaults), or the engine guesses.
 - Save the .blend (`assets/<slug>/<Name>.blend`) with the Preview collection (camera on the hero view) and finish notes.md.
-- Characters that will be animated: the static SM_ export is a reference only - the skeletal export (SK_<Name>.fbx,
-  then clips) belongs to the Senior Animator skill after the handoff (section 10).
+- Characters: the static SM_ export is a reference only; SK_<Name>.fbx and the clips come from the animator (section 10).
 
 ## 9. Present - `present.py` (team pack, after the final review)
 - `review_stage.present()` -> `assets/<slug>/renders/present/` (overwritten each run; r## folders keep the history):
@@ -166,32 +173,21 @@ Colour bleeds from layers underneath if the cage is too big: start at `CAGE=0.01
   `<Name>_turntable.mp4` (96 frames). Frame aspect follows the asset: tall -> 4:5 portrait, wide -> 16:9, else square.
 - Show the sheet to the user; it is what they forward to the team. Run it in the pose the team should see.
 
-## 10. Senior Animator handoff - `handoff.py` (characters, creatures, anything animated with bones)
-Ask first (AskUserQuestion) when the brief does not answer it:
-- **Skeleton** (header "Skeleton"): "Custom skeleton fitted to the model (Recommended)" | "Existing engine skeleton"
-  (UE mannequin etc. - then the model must be fitted to that skeleton's proportions and the animator skill's
-  section 0 import rules apply) | "Mesh only - no handoff".
-- **Skinning** (header "Skin"): rigid parts (toys, robots, armour: each part 100% on one bone - the brief's
-  `deforming=False`) vs smooth automatic weights (one soft mesh). Extra bones for secondary motion (hair, tails, hats,
-  plumes, capes, jaw) - list candidates and ask which ones.
-Then:
-- Landmarks (subject heights from the concept measurements, character's LEFT side + centre) -> `biped(LM,
-  arm_segments, leg_segments, extra)`; arms/legs that are ONE rigid piece get 1 segment. Landmarks on posed groups
-  follow the bind pose through `posed(point, part)`. `build_skeleton()` -> `<Name>_SK` (rest = bind pose).
-  `biped()` pre-bends knees forward / elbows back (2.5% of the limb) - straight chains make IK knees buckle sideways.
-- `skin_rigid(name, RULES)` (fnmatch part -> bone, else nearest bone) or `skin_auto(name)` -> one joined mesh
-  `<Name>` with the baked material, parented with an Armature modifier; source parts stay hidden and editable.
-- `check()` must pass (every vertex weighted, rigid = one bone per vertex, scale 1, no zero-length bones) and the
-  `pose_test()` sheet must show every part following its bone (no part left behind, no tearing at joints).
-- `write_handoff()` writes `assets/<slug>/handoff.md` here and `<senior-animator>/assets/<slug>/handoff_from_modeler.md`
-  (the animator skill is found as a sibling folder by its `name: senior-animator`; if it is not installed next to this
-  skill, only the local copy is written - tell the user). Never overwrites the animator's own notes. Contents: file,
-  armature/mesh names, FACING '-Y', SIDE_TOKENS ('L_', 'R_'), height, bind pose, skin type, bone list,
-  part->bone map, spring candidates, joint limitations, next steps.
-- Naming for the animator skill: lowercase bone names with `L_`/`R_` PREFIXES (its analyze() garbles `_l`/`_r` and
-  any capital L/R inside centre names like "Root"); deform bones only - it adds CTRL_/MCH_/SNAP_ itself.
-- After the animator has built controls, re-running handoff only re-skins (build_skeleton refuses to replace the
-  rigged armature). Save the .blend; tell the user to continue with the Senior Animator skill.
+## 10. Handoff to the animator - `handoff.py` (characters, creatures, moving props)
+This skill ends with a finished, checked, textured mesh in its bind pose. **Skeleton, weights, twist and face bones, pose tests,
+controls and clips belong to senior-animator**: never build them here. When the user asks for a rig or a clip, finish or check the
+mesh, write the handoff and go on with that skill.
+- `BRIEF['landmarks']`: every joint in metres, left side + middle, measured on the concept (`posed()` carries points along when a
+  group was built in another pose). Names in `scripts/handoff.py` `BIPED`; other bodies use `chains`.
+- `handoff.py` lists stiff parts and what they belong to, loose parts (hair, cloth, ears, tail), pivots of moving props and the
+  `FACE` numbers. `measure_eye()` reads the eyeball. `FACE` starts as 'TODO', which `write()` refuses: `None` is a decision, say it to the user.
+- A body in one piece carries the vertex groups `region_arm`, `region_hand`, `region_leg`, `region_foot`, `region_head` (only these; the rest is
+  trunk), soft where they meet. Clothes over it go in `clothes`: {part: region}.
+- `write()` checks it all against the mesh (joints inside the body, arm angle, round eyeballs, rings at joints, parts nobody
+  assigned), then writes `handoff.json` + `handoff.md` here and `handoff_from_modeler.*` into the animator's
+  `assets/<slug>/`. It is found as a sibling folder by its `name: senior-animator`; not installed = tell the user.
+- The animator may answer with `from_animator.md` in this asset folder (missing rings, welded eyes): fix the mesh, review, hand off again.
+- Older assets whose `handoff.py` still builds a skeleton keep working: `scripts/handoff.py` forwards those calls to the animator.
 
 ## Feedback loop (how revisions work)
 - Every review run makes the next `r##` folder; sheets are labelled in-image (asset, view, mode, floor tile size).
@@ -199,41 +195,19 @@ Then:
   (proportions? silhouette? colours?), apply, re-render. Keep a revision table in notes.md (rev, changes, IoU, feedback).
 - For concept work always show the overlay sheet next to the clay sheet.
 
-## Gotchas (learned building this skill, Blender 5.2)
-- Dark subject on a dark background: use `concept_match.cutout()` and put the cut-out in the brief; the default threshold fragments the mask.
-  Gunmetal/black parts that match the background still split the mask: `cutout(close=N, fill=True)` (N ~0.5-1 % of the image
-  height) bridges the gaps and fills holes; crop above sheet floor lines or panel borders first, they join the subject.
-  Lineup/key-art illustrations with busy backgrounds can't be cut out: set `concept=None` and judge by eye from a crop.
-  Blender's `save_render` applies the view transform: set Standard first when converting concepts, or the colours wash out.
-- Voxel remesh melts thin plates when coarse: fuse at about 0.16% of the height, and keep soft game meshes around 15-20k quads.
-- QuadriFlow is not usable here (Blender 5.2): it rejects voxel output that passes every manifold check, and octree output really
-  is non-manifold. Decimate leaves messy triangles and stray long edges. Use `soft_bake.retopo()`.
-- Objects in a collection hidden in the outliner are invalid bake sources ("No valid selected objects"): wrap the bake in `soft_bake.shown()`.
-- Bevels on thin traced plates collapse into QA degenerate errors. `shell()` needs none: dome + smooth shading carries the form.
-- `tube(taper=)` takes absolute radii in metres, not ratios.
+## Gotchas (concept masks, remeshing, baking, Blender API: `reference/blender_notes.md`, read it when a tool misbehaves)
 - The preview rig lives in the model scene (Preview collection); renders snapshot and restore engine, resolution,
   colour management, world, Workbench shading and material overrides. Older files with a separate `GM_Review`
   scene are migrated automatically by `setup()`. `cleanup()` removes the rig if a file must ship without it.
-- Geometry changes after a handoff: review.py shows the SKINNED mesh when one exists, so its sheets and QA show the old
-  skin until handoff.py re-skins. Order: build -> surface -> handoff, then review.
-- Object `matrix_world` is stale right after setting location/rotation (no depsgraph update) - use local transforms or
-  `view_layer.update()` before reading world matrices.
-- Read modifier names BEFORE `modifier_apply` (the RNA struct is freed afterwards).
-- A live bevel modifier on UV seams can bleed texels from other islands into the bake - unwrap after `freeze()`.
-- Bevels on seams (`mark_seam`) cut every bevel rail off as its own 1 px island (hollow outlines, a full margin each):
-  `merge_strips()` joins them back (~30 -> ~57 % fill). Blender's pack margin pads EACH island (gap = 2x): `pack()` halves it.
-- Workbench renders text objects with shadows; set `visible_shadow = False` on labels.
-- numpy 2: `np.ptp(a)`, not `a.ptp()`. `bpy.ops.render.render(scene=name)` renders a named scene.
-- EEVEE engine id is `BLENDER_EEVEE` in 5.x (`BLENDER_EEVEE_NEXT` in 4.2-4.4): use `review_stage._engine()`.
-- `Mesh.flip_normals()` does not exist in 5.2; use `bmesh.ops.reverse_faces`.
-- n-gons block tangent export (FBX/glTF warn); the exporter triangulates n-gons on its temp copies.
+- Geometry changes after a handoff: build -> surface -> final review -> handoff again, then the animator runs its skeleton.py again. That swaps
+  the skin and keeps controls and clips. Joints that moved need new `landmarks` first, and the rig has to be built anew.
+- Smooth shading is the default for stylized, cartoon, anime and realistic; only low poly is flat. Firm creases come from sharp edges.
 - MCP requests time out (~1-2 min) on big bakes (100+ parts, 2K, AO): Blender keeps working. Wait for
   `T_<Name>_ORM.png` to appear (Bash `until [ -f ... ]` in the background), then continue. For iteration, bake at
   1K or lower `ao_samples`.
 - Rigid characters/props: build in the concept pose, `group(parts, 'Arm_L', pivot)`, then `pose_group()` to the
   brief pose. Poses are object transforms only, so they survive surfacing and baking; review.py takes
   `POSES={'Arm_L': (0, 0, 0), ...}` for the concept overlay. Build paired parts on _L only and `mirror_copy` them.
-- Better FBX `FBX201800` writes header 7500; built-in FBX writes 7400.
 
 ## Deliverable checklist
 - [ ] intake answered (style, textures, asset type, target, + pose/size for characters); guides read
@@ -244,4 +218,5 @@ Then:
 - [ ] final QA PASS (or accepted warnings listed), final review pack shown
 - [ ] exported + verified; .blend saved; notes.md complete (revisions, deviations, export)
 - [ ] present pack rendered (stills, sheet, turntable) and shown to the user
-- [ ] characters: handoff done - skeleton + skin check PASS, pose test reviewed, handoff notes in both skills
+- [ ] back, underside and inside looked at (hidden_clay, hidden_normals)
+- [ ] characters and moving props: handoff.json written without errors, warnings read, the animator named as the next step

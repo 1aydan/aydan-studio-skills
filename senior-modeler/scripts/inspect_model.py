@@ -40,7 +40,7 @@ def inspect():
         objs.append(d)
     return dict(blend=bpy.data.filepath or '(unsaved)', dirty=bpy.data.is_dirty, blender=bpy.app.version_string,
                 scene=sc.name, units=(sc.unit_settings.system, sc.unit_settings.scale_length, sc.unit_settings.length_unit),
-                render_engine=sc.render.engine, better_fbx=hasattr(bpy.ops, 'better_export') and hasattr(bpy.ops.better_export, 'fbx'),
+                render_engine=sc.render.engine, better_fbx='fbx' in dir(bpy.ops.better_export),
                 gltf=hasattr(bpy.ops.export_scene, 'gltf'), objects=objs,
                 images=[(i.name, bpy.path.abspath(i.filepath_raw) if i.filepath_raw else None, tuple(i.size)) for i in bpy.data.images],
                 preview_rig='Preview' in bpy.data.collections)

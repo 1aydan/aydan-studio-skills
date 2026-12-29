@@ -18,7 +18,7 @@ Triggers: "stylized", "game-y", "Fortnite / Overwatch / League / Sea of Thieves 
 ## Soft forms, detail in the textures (from studying a reference model)
 - A rich-looking stylized character can be about 10k quads. Its richness comes from the bake, not the mesh.
 - Geometry carries big soft forms and the silhouette only. Small scales, emblems and edge trim belong in the textures or decals.
-- Use large, even, smooth-shaded faces with a few firm creases. Dense hard plates and bevels look boxy however good the silhouette is.
+- Smooth shading is the default. Use large, even, smooth-shaded faces with a few firm creases; flat facets on a curve read as a mistake. Dense hard plates and bevels look boxy however good the silhouette is.
 - Armour can be raised relief on the body where it only needs to read. Make it separate only where it must slide or lift.
 - Use reference models to measure proportions, density and technique. Never copy their meshes.
 

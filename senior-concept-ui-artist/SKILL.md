@@ -38,7 +38,7 @@ Read the relevant file under `reference/asset_types/`. Combine guides only where
 
 ## Hand off
 
-- **senior-modeler** receives single-view images, orientation, size in metres, materials, movable parts, pose and hidden-side assumptions. Mark inferred geometry. If the project uses the sibling's convention, the asset faces -Y with Z up.
+- **senior-modeler** receives single-view images, orientation, size in metres, materials, movable parts, pose, what of the face moves (open mouth and closed eyes on a detail view) and hidden-side assumptions. Mark inferred geometry. If the project uses the sibling's convention, the asset faces -Y with Z up.
 - **senior-producer** receives the approved folder, view order and any missing angles. A generation prompt and a set of references can be delivered entirely offline.
 - **senior-vfx-artist** receives approved shapes, palette, screen scale, protected HUD regions and state changes for particle masks, animated sheets and other effect textures.
 - **senior-gameplay-engineer** receives UI assets with dimensions, state names, anchors, slice margins, fonts and input behavior. Return unresolved flow or interaction decisions to **senior-game-designer**.

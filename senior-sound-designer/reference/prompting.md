@@ -107,3 +107,8 @@ inconsistent loudness.
 - Birds: medium at 1.8 to 2 s gives clean single phrases, small-sfx only noise. Waterfalls at 22 s are steady within 1 dB, leaves and canvas swell by 5 to 15 dB.
 - Drones (portal, crystal) fade in and out over 2 to 4 s in spite of padding 6. Generate twice the loop length and cut from the middle.
 - "Clay pot thrown through the air" gives a thud, no whoosh. Take the air from a weapon swing.
+
+## Lessons from TDRPG towers and Spirit Bear (2026-12)
+- small-sfx at 2 s gives clean single short creature voices (grunt of effort, oof, bear grunt, paw steps, earth thuds). Longer voices (groan, bellow, dying moan) come out as steady noise, take medium at 1.3 to 2 s.
+- small-sfx also fails for anything with a sequence or a mechanism (trap armed, winch and latch, flame that catches): noise blocks. medium gives the sequence, move it with its loudest moment to the time you need.
+- "Constant" hiss, rumble and hum at 8 to 18 s swell and break off again on medium, in spite of padding 6.

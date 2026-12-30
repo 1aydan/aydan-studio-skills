@@ -2,7 +2,8 @@
 
 Read when designing a gameplay system. Engine specifics (APIs, naming, lifetime) live in `engines/<engine>.md`.
 Everything here is "when you need it": start with the simplest version that plays right, add structure only when
-a real second use or a real problem shows up.
+a real second use or a real problem shows up. Where the engine guide names an engine feature, that feature is the simplest
+version and replaces the pattern here.
 
 ## Architecture
 - **Composition over inheritance.** Small components/nodes with one job (Health, Interactor, Inventory, Hitbox)
@@ -12,7 +13,7 @@ a real second use or a real problem shows up.
 - **Call down, signal up.** Owners call their components/children directly; components report up with
   events/delegates/signals. Siblings talk through the owner. No global event bus unless the project has one.
 - **Modal behaviour = state machine.** An enum + switch is enough until states carry their own data/logic; then
-  state objects. Keep transitions in one place.
+  state objects. Keep transitions in one place. Animation and AI states belong in the engine's own state assets.
 - **Globals only for global services** (save, settings, audio, matchmaking) via the engine's mechanism (Unreal
   subsystems, Unity bootstrapped service/ScriptableObject, Godot autoload) - never for gameplay state lookups.
 - **UI observes gameplay** (events/bindings/view models). Gameplay code never references widgets.
@@ -61,8 +62,8 @@ a real second use or a real problem shows up.
 - Edge cases to handle on purpose: death during an ability, target destroyed mid-hit, respawn, pause, level reload.
 
 ## AI
-- State machine first; behaviour/state trees when behaviours grow; utility scoring only for choice-heavy AI.
-  Use the engine's tools (Unreal Behavior Tree / StateTree + AI Perception, Unity NavMesh, Godot NavigationAgent).
+- States first, trees when behaviours grow, utility scoring only for choice-heavy AI. Build them in the engine's tools,
+  not as an own framework (Unreal StateTree / Behavior Tree + AI Perception, Unity NavMesh, Godot NavigationAgent).
 - Perception and decisions throttled (e.g. 5-10 Hz) and staggered across agents, not every frame.
 - Engine navmesh for movement; custom pathfinding only for grid/tactics games.
 
@@ -100,7 +101,8 @@ a real second use or a real problem shows up.
 - Hot paths (tick/update, per-hit code): no searches by name/tag/type, no allocations, no string building;
   cache references at init.
 - Events and timers over polling; disable tick/update on idle objects.
-- Pool frequently spawned objects (projectiles, VFX, damage numbers) when counts or the profiler say so.
+- Pool frequently spawned objects (projectiles, VFX, damage numbers) when counts or the profiler say so, with the
+  engine's pool where it has one.
 - Profile before optimizing (Unreal Insights, Unity Profiler, Godot Profiler/Monitors).
 
 ## Debugging and testing

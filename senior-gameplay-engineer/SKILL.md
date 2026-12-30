@@ -14,7 +14,9 @@ senior-gameplay-engineer/
   reference/
     gameplay.md              engine-agnostic systems craft: architecture, time, feel, movement, combat, AI,
                              interaction, inventory, saves, netcode, performance, testing
-    engines/unreal.md        Epic C++ Coding Standard + Unreal gameplay practices + review checklist
+    engines/unreal.md        Epic C++ Coding Standard + Unreal gameplay practices + engine-features-first table +
+                             review checklist
+    engines/unreal/          topic pages: animation, effects, abilities, ui, content, ai
     engines/unity.md         Unity C# style guide + Unity gameplay practices + review checklist
     engines/godot.md         GDScript / C# style guides + Godot best practices + review checklist
   scripts/                   optional helpers for an existing project (Python 3, stdlib only)
@@ -34,7 +36,9 @@ senior-gameplay-engineer/
   structure when a second real use or a real problem appears, not before.
 - **Gameplay first.** Know what the player should feel and see before choosing the code shape; the design (rules,
   timings, edge cases) drives the architecture, not the other way round.
-- **Use the engine.** Built-in systems before custom ones; the engine guide lists the default choice per problem.
+- **Engine features first (hard rule).** Built-in systems and official plugins before own ones; the engine guide lists
+  them per need. Never build an own animation, effects, UI, input, ability or AI system that the engine offers. If one
+  seems needed, name the gap and **ask the user before building it**.
 - **Designer-tunable.** Gameplay numbers are editor-exposed or in data assets, with units in the name or tooltip.
 - **Frame-rate independent.** Scale by delta time, physics in the physics step, timers over frame counters.
 - **Follow the standard, match the project.** New code follows the engine's official standard (engine guide); in
@@ -47,9 +51,12 @@ senior-gameplay-engineer/
 ## 1. Understand the task
 Classify it, then ask only what is open (AskUserQuestion, max 4 questions, recommended option first):
 - **Engine** (header "Engine") if neither the request nor a project says it: Unreal | Unity | Godot. Then read
-  `reference/engines/<engine>.md` before writing code - always.
+  `reference/engines/<engine>.md` before writing code - always. **Unreal:** also read the page in
+  `reference/engines/unreal/` for each topic the task touches (animation, effects, abilities, ui, content, ai), and pass
+  that on to every agent you give Unreal work to.
 - **Language** (header "Language") when the engine allows a choice: Unreal "C++ core + Blueprint exposure
-  (Recommended)" | "Blueprint only" (node-by-node steps or C++ helpers) | "C++ only"; Godot "GDScript
+  (Recommended)" | "Blueprint only" (node-by-node steps or C++ helpers) | "C++ only" (gameplay code;
+  animation, effects, UI and AI trees stay editor assets); Godot "GDScript
   (Recommended)" | "C#". Unity is C#.
 - **Network** (header "Network") when it changes the design: single-player | multiplayer (server-authoritative).
 - **Design questions** that change feel or rules ("hold or tap to charge?", "can attacks be cancelled?").
@@ -69,11 +76,11 @@ No project: pick the engine's current stable version and the guide's default pat
 - For visual effects, use **senior-vfx-artist** for texture artwork. Its separate engine component handles
   explicitly requested effect systems. A texture brief alone requires no project edits. For requested hookup,
   agree on event names, anchor, parameters, cancellation and reuse. Keep hit tests and damage in gameplay.
-- Small fix or one class: one line of approach, then code.
+- Small fix or one class: one line of approach with the engine feature it uses, then code.
 - A system or feature: read the matching section of `reference/gameplay.md`, then a short plan in chat - player-
-  facing behaviour + tuning values, the pieces (class / component / node / data asset) and who owns what, data
-  flow (calls down, events up), authority if networked, files, editor setup. Get a yes before writing a lot of
-  code. Multi-step work: keep it in `assets/<slug>/notes.md` (`templates/new_feature/notes.md`).
+  facing behaviour + tuning values, the engine feature used per need, the pieces (class / component / node / asset) and
+  who owns what, data flow (calls down, events up), authority if networked, files, editor setup. Get a yes before
+  writing a lot of code. Multi-step work: keep it in `assets/<slug>/notes.md` (`templates/new_feature/notes.md`).
 
 ## 4. Code
 - Follow `reference/engines/<engine>.md`: naming, formatting, object lifetime, engine patterns, pitfalls.
@@ -81,7 +88,7 @@ No project: pick the engine's current stable version and the guide's default pat
   destroyed, pause, respawn, reload).
 - Engine assets: text assets (Godot .tscn/.tres) may be edited carefully; Unreal .uasset (Blueprints, maps) and
   Unity scenes/prefabs are not hand-edited - give numbered editor setup steps, or use an editor MCP bridge if one
-  is connected.
+  is connected. Never build the asset's job in code because the asset cannot be edited from here.
 - Don't touch engine source, third-party plugins/addons or generated files; name any project setting the feature
   needs instead of silently changing it.
 
@@ -94,7 +101,7 @@ refactors), or when a build is cheap; otherwise skip it and say "not compiled".
   the project has tests or the logic is pure enough to test. Ask before adding a test framework or addon.
 - Self-review against the engine guide's "Review checklist".
 Engines are found automatically (Epic launcher manifest + source-build registry, Unity Hub, PATH); override per
-machine in `<skill>/local.json`: `{"unreal": {"5.8": "D:/UE_5.8"}, "unity": {"6000.0.40f1": ".../Unity.exe"},
+machine in `<skill>/local.json`: `{"unreal": {"5.9": "D:/UE_5.9"}, "unity": {"6000.0.40f1": ".../Unity.exe"},
 "godot": ".../Godot_v4.x_console.exe"}` (Godot's `_console` exe on Windows, so output is captured).
 
 ## 6. Hand over - short
@@ -113,7 +120,8 @@ machine in `<skill>/local.json`: `{"unreal": {"5.8": "D:/UE_5.8"}, "unity": {"60
   alone never parses unreferenced scripts, which is why `check_scripts.gd` loads them all.
 
 ## Checklist
-- [ ] engine guide read; APIs match the target engine version
+- [ ] engine guide and the matching topic pages read; APIs match the target engine version
+- [ ] every system uses the engine feature for its need; own versions were approved by the user
 - [ ] design questions answered; plan agreed for bigger features
 - [ ] code simple and to the standard / project style; tunables exposed; nothing over-built
 - [ ] editor setup + playtest steps handed over

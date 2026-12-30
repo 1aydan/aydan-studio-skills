@@ -4,7 +4,7 @@ CLI:     python inspect_project.py <project_dir> [--slug <slug>]
          prints JSON; --slug also writes <skill>/assets/<slug>/project.json
 Library: inspect(project_dir) -> dict
 
-Engine installs (first hit wins): <skill>/local.json {"unreal": {"5.8": "D:/UE_5.8"}, "unity": {"6000.0.40f1":
+Engine installs (first hit wins): <skill>/local.json {"unreal": {"5.9": "D:/UE_5.9"}, "unity": {"6000.0.40f1":
 "C:/.../Unity.exe"}, "godot": "C:/.../godot.exe"}, env UE_ROOT / UNITY_EXE / GODOT_EXE, then the standard
 locations (Epic launcher manifest + registry source builds, Unity Hub folders, PATH).
 """
@@ -86,7 +86,7 @@ def style(paths, lang):
 
 # ---------------------------------------------------------------- Unreal
 def _ue_roots(assoc):
-    """Candidate engine roots for an EngineAssociation ('5.8', a source-build GUID, or '' = engine tree)."""
+    """Candidate engine roots for an EngineAssociation ('5.9', a source-build GUID, or '' = engine tree)."""
     cfg = local().get('unreal', {})
     if assoc in cfg:
         yield Path(cfg[assoc])

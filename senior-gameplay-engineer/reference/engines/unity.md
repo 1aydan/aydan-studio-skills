@@ -9,6 +9,10 @@ Standards (official, Unity 6.3 LTS / 6.6 as of Oct 2026 - **C# 9**, .NET Standar
   order, asmdefs, Awaitable, Input System, Test Framework)
 Unity's own advice: a team/project style guide wins; consistency matters most.
 
+## Engine features first (hard rule)
+Use Animator / Playables, VFX Graph or Particle System, UI Toolkit or uGUI, Input System, Cinemachine, NavMesh and Audio
+Mixer before an own system. An own version only for a real gap, and only after the user agreed.
+
 ## C# coding standard
 **Naming**
 | Element | Style | Example |
@@ -165,6 +169,7 @@ Unity's own advice: a team/project style guide wins; consistency matters most.
 - C# 10+ syntax copied from .NET samples doesn't compile (Unity is C# 9).
 
 ## Review checklist
+- [ ] engine features used for animation, effects, UI, input, camera, navigation; own systems approved by the user
 - [ ] naming per the project (or Unity default `m_`/`s_`/`k_`), Allman, braces always, file = class
 - [ ] `[SerializeField] private` + tooltips/ranges; data in ScriptableObjects; renames keep `FormerlySerializedAs`
 - [ ] references cached in `Awake`/`Start`; nothing allocating or searching per frame

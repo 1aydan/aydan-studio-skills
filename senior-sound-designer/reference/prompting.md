@@ -98,3 +98,12 @@ inconsistent loudness.
   overlap-add of the loud steady windows (`grains()` in assets/scrap_county/build.py) instead of make_loop.
 - Engine prompts always rev or drift: synthesise fixed-rpm loops (assets/scrap_county/engine.py).
 - medium country punk at 112 / 168 BPM held tempo (within 0.05 BPM) and mostly held E minor; picking the wrap by spectral similarity gave clean seams.
+
+## Lessons from TDRPG goblins and ambience (2026-12)
+- medium gives usable long creature voices: scream (1.5 s), dive yell (1.3 s), falling scream (2.5 s) and giggle (1.2 s) all came back with clear partials
+  and the pitch curve of the prompt. small-sfx turned the scream and the yell into blocks of noise.
+- "Four short giggles" on medium gives ten or more syllables. Cut at the gap after the fourth.
+- "Tiny old single cylinder engine" at 8 s with padding 6 stays steady (within 1 dB), but has no firing beat. Use it as dirt under a synthetic firing grid.
+- Birds: medium at 1.8 to 2 s gives clean single phrases, small-sfx only noise. Waterfalls at 22 s are steady within 1 dB, leaves and canvas swell by 5 to 15 dB.
+- Drones (portal, crystal) fade in and out over 2 to 4 s in spite of padding 6. Generate twice the loop length and cut from the middle.
+- "Clay pot thrown through the air" gives a thud, no whoosh. Take the air from a weapon swing.

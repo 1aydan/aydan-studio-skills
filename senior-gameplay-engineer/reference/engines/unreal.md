@@ -1,11 +1,52 @@
 # Unreal Engine 5 - gameplay engineering guide
 
-Standards (official, UE 5.8 as of Oct 2026 - C++20 default and minimum):
+Standards (official, UE 5.9 - C++20 default and minimum):
 - Epic C++ Coding Standard - dev.epicgames.com/documentation/unreal-engine/epic-cplusplus-coding-standard-for-unreal-engine
 - Recommended asset naming - .../recommended-asset-naming-conventions-in-unreal-engine-projects
 - Gameplay Framework, UPROPERTY/UFUNCTION, object pointers, asset management, Enhanced Input, networking,
   logging/asserts, modules, testing pages on dev.epicgames.com (topics below)
 Default split: C++ base classes for systems and rules, Blueprint subclasses for content, tuning and polish.
+
+## Engine features first (hard rule)
+Before you write a system, look for it in the engine: this table, the pages below, then the engine source, its
+plugins and Lyra. **If the engine offers it, use it.** The user works in the editor and must find animation, effects, UI,
+input and AI there as assets.
+- An own version needs both: the reason in the last column is true, **and the user said yes** before it was built. Ask
+  in one question: what the engine offers, what is missing, what the own version costs.
+- "Faster to write", "easier to test" and "no editor open" are not reasons. If you cannot make the asset, write the
+  C++ base and give the editor steps.
+- A gameplay component, a rule or a formula in C++ is normal work, not an own system. An own system draws, blends, plays,
+  schedules or decides what an engine asset could.
+- Found an own system in the project that the engine covers? Say so and offer the move. Do not extend it silently.
+
+| Need | Engine offers | Own version only if |
+|---|---|---|
+| poses, blends, foot IK ([animation](unreal/animation.md)) | Animation Blueprint, montages, blend spaces, AnimationWarping, Control Rig | one missing graph node |
+| effects, trails, impacts ([effects](unreal/effects.md)) | Niagara, GameplayCues, decals | the simulation cannot be made as a Niagara module |
+| camera shake, camera | `UCameraShakeBase`, spring arm, camera manager, `GameplayCameras` (experimental) | camera modes: small class on the camera manager |
+| sound choice, limits, mix ([effects](unreal/effects.md)) | MetaSounds, sound cues, concurrency, attenuation, AudioModulation | practically never |
+| HUD, menus, prompts ([ui](unreal/ui.md)) | UMG Widget Blueprints, CommonUI, MVVM (beta) | a shape no widget or UI material can draw |
+| settings screen ([ui](unreal/ui.md)) | `UGameUserSettings`, GameSettings plugin from Lyra | practically never |
+| input, rebinding (section Input below) | Enhanced Input: actions, contexts, triggers, user settings | practically never |
+| abilities, buffs, cooldowns, damage ([abilities](unreal/abilities.md)) | GAS: abilities, effects, attributes, tags | a few simple actions: one plain component |
+| AI decisions ([ai](unreal/ai.md)) | StateTree, Behavior Tree, EQS, AI Perception | new task or condition nodes |
+| path, avoidance, crowds ([ai](unreal/ai.md)) | navmesh, nav areas, Detour crowd, Mass (experimental) | grid tactics, free 3D flight |
+| character movement | `CharacterMovementComponent`, custom movement mode | movement it cannot express |
+| level of detail over many actors | Significance Manager, Animation Budget Allocator, tick intervals | practically never |
+| find and load content ([content](unreal/content.md)) | Asset Manager, soft references, data assets | practically never |
+| save | `USaveGame`, `ULocalPlayerSaveGame` | a server or platform format demands it |
+| cutscenes, timed sequences | Level Sequence, timelines | practically never |
+| state ids, events | Gameplay Tags, delegates | practically never |
+
+Experimental or beta plugins are named as such on the pages: ask before a project depends on one.
+
+**Pages, read when the topic comes up:**
+- [animation.md](unreal/animation.md) - Animation Blueprints, layers, slots, blend spaces and sync, foot placement, own nodes, budget
+- [effects.md](unreal/effects.md) - Niagara, GameplayCues, camera shake, sound
+- [abilities.md](unreal/abilities.md) - GAS: attributes, effects, tasks, prediction, target data, enemies
+- [ui.md](unreal/ui.md) - Widget Blueprints, CommonUI, MVVM, settings, replacing a painted HUD
+- [content.md](unreal/content.md) - C++ / Blueprint / data asset, spawning, cooking, scripts, folders, prefixes, moves
+- [ai.md](unreal/ai.md) - StateTree, Behavior Tree, crowds, routes, flying, NavWalking, Mass, significance
 
 ## C++ coding standard (Epic)
 **Naming** - PascalCase, no underscores between words, U.S. English; types/variables are nouns, methods verbs.
@@ -66,11 +107,8 @@ Default split: C++ base classes for systems and rules, Blueprint subclasses for 
   (Project Settings > Description) when the project uses one.
 
 ## Asset and project naming
-`Prefix_AssetName_Descriptor_Variant`: `BP_` Blueprint, `ABP_` Anim Blueprint, `WBP_` widget, `AC_` actor
-component BP, `BI_` interface, `DT_` data table, `CT_` curve table, `E_` enum, `F_` struct, `SM_`/`SK_` meshes,
-`SKEL_`, `PHYS_`, `AM_` montage, `AS_` anim sequence, `BS_` blend space, `M_`/`MI_` materials, `T_` textures,
-`FXS_`/`FXE_` Niagara, `LS_` sequence. Common (template convention): `IA_` input action, `IMC_` mapping context,
-`DA_` data asset. The project's existing scheme wins.
+`Prefix_AssetName_Descriptor_Variant`, for example `BP_Door_Metal`. All prefixes, the folder layout and safe moves are
+in [content.md](unreal/content.md). The project's existing scheme wins.
 
 ## Gameplay Framework - what goes where
 | Class | Lives | Put here |
@@ -87,8 +125,9 @@ component BP, `BI_` interface, `DT_` data table, `CT_` curve table, `E_` enum, `
   `UTickableWorldSubsystem` if it ticks), `ULocalPlayerSubsystem`; `GetSubsystem<T>()` from the owner.
 - Gameplay Tags for states, damage types, ability ids (`UE_DECLARE_GAMEPLAY_TAG_EXTERN` / `UE_DEFINE_GAMEPLAY_TAG`).
 - GAS (`GameplayAbilities` plugin) for ability-heavy games (RPG, MOBA, action): abilities, attributes, effects,
-  cooldowns, prediction. Don't add it for a handful of simple actions; use it if the project already does.
-- AI: AIController + Behavior Tree or StateTree, AI Perception, navmesh.
+  cooldowns, prediction. Don't add it for a handful of simple actions; use it if the project already does. See
+  [abilities.md](unreal/abilities.md).
+- AI: AIController + StateTree or Behavior Tree, AI Perception, navmesh. See [ai.md](unreal/ai.md).
 
 ## C++ and Blueprint
 - `UCLASS(Blueprintable)` bases; designers make `BP_` subclasses that set meshes, sounds, values.
@@ -114,7 +153,7 @@ component BP, `BI_` interface, `DT_` data table, `CT_` curve table, `E_` enum, `
 | content loaded on demand | `TSoftObjectPtr<>` / `TSoftClassPtr<>` |
 | class to spawn | `TSubclassOf<AActor>` |
 | non-UObject holder | `FGCObject::AddReferencedObjects` |
-- `IsValid(Obj)` checks null and pending-kill. Destroyed actors' UPROPERTY refs are nulled; raw ones are not.
+- `IsValid(Obj)` checks null and garbage (destroyed). Destroyed actors' UPROPERTY refs are nulled; raw ones are not.
 - Spawn with `GetWorld()->SpawnActor<T>(Class, Transform, Params)`; deferred spawn
   (`SpawnActorDeferred` + `FinishSpawning`) when values must be set before `BeginPlay`.
 - `NewObject<T>(Outer)` for UObjects; never `new`/`delete` UObjects.
@@ -137,6 +176,8 @@ component BP, `BI_` interface, `DT_` data table, `CT_` curve table, `E_` enum, `
   ->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AMyCharacter::Move);` with
   `void Move(const FInputActionValue& Value)` and `Value.Get<FVector2D>()`.
 - Hold/tap/chords via triggers and modifiers on the asset, not timers in code. Swap contexts for menus/vehicles.
+- Actions and contexts are assets, never `NewObject<UInputAction>` or `MapKey` in C++. Rebinding:
+  `UEnhancedInputUserSettings` ("Enable User Settings" in the project settings), not an own key map.
 - Build.cs: `"EnhancedInput"`. Debug: `showdebug enhancedinput`.
 
 ## Tick and performance
@@ -162,7 +203,8 @@ component BP, `BI_` interface, `DT_` data table, `CT_` curve table, `E_` enum, `
 - Guard with `HasAuthority()` (server logic) and `IsLocallyControlled()` (local input/UI). Role != ownership.
 - Prefer replicated state + OnRep over multicasts (late joiners get state). Use the CharacterMovementComponent for
   predicted movement; GAS for predicted abilities.
-- Push model (`bIsPushBased` + `MARK_PROPERTY_DIRTY_FROM_NAME`) and Iris only if the project uses them.
+- Push model (`bIsPushBased` + `MARK_PROPERTY_DIRTY_FROM_NAME`) and Iris only if the project uses them; both are off
+  by default in 5.9 (`Net.IsPushModelEnabled`, `net.Iris.UseIrisReplication`).
 
 ## Logging and assertions
 - Own category: `DECLARE_LOG_CATEGORY_EXTERN(LogMyGame, Log, All);` + `DEFINE_LOG_CATEGORY(LogMyGame);`
@@ -214,3 +256,17 @@ component BP, `BI_` interface, `DT_` data table, `CT_` curve table, `E_` enum, `
 - [ ] Enhanced Input; net: authority checks, OnRep state, RPCs validated and rarely reliable
 - [ ] own log category; `check`/`ensure` used correctly; includes minimal, `#pragma once`
 - [ ] UE5 APIs for the project's minor version; full build after header/reflection changes
+
+**Own systems the engine already has.** Search the module for these. Each hit is a finding, unless the user approved it:
+- [ ] animation: pose blending, clip timers, `PlayAnimation(` for locomotion, bone rotation in Tick, pose code in
+      an `FAnimInstanceProxy`, `FAnimNode_` that copies an engine node, no `ABP_` asset for a character
+- [ ] effects and sound: classes named effect, particle or sound manager or pool, particles as moving mesh components,
+      camera offset in Tick, arrays of sounds picked at random in C++, `SpawnSystem...` without pooling or effect type
+- [ ] UI: `DrawHUD`, `Canvas->`, `NativePaint`, `FSlateDrawElement`, `ConstructWidget` trees, `SetInputMode`, own Z order
+- [ ] input: `BindKey`, `BindAxis`, `IsInputKeyDown`, `WasInputKeyJustPressed`, `MapKey`, hold or tap timers, `EKeys::` in
+      gameplay code
+- [ ] abilities: own cooldown, buff, stack or cost code beside GAS; attributes set directly instead of by an effect
+- [ ] AI: enum state machine or `if` chain that decides in a controller or pawn, own path finding or separation
+- [ ] content: `FObjectFinder`, paths built from strings, hand-written lists of all assets, pointers kept into arrays of
+      data assets, scripts that overwrite existing assets
+- [ ] can the user change look, timing, layout and behaviour in the editor without a C++ build?

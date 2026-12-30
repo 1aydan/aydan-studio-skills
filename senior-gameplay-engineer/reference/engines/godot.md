@@ -8,6 +8,10 @@ Standards (official, stable docs = Godot 4.7 as of Oct 2026, latest 4.7.2):
   data/logic preferences, project organization, version control)
 Default language GDScript; C# needs the .NET editor build (C# 12 / .NET 8; no web export).
 
+## Engine features first (hard rule)
+Use AnimationTree, GPUParticles, Control nodes with Themes, the InputMap, NavigationAgent and AudioStream resources before
+an own system. An own version only for a real gap, and only after the user agreed.
+
 ## GDScript coding standard
 **Formatting**
 - UTF-8 without BOM, LF line endings, one LF at end of file. Indent with **tabs**.
@@ -186,6 +190,7 @@ next to first use.
 - Signal arguments are not checked at emit time - keep declaration and emit in sync.
 
 ## Review checklist
+- [ ] engine nodes and resources used for animation, effects, UI, input, navigation; own systems approved by the user
 - [ ] typed GDScript (params, returns, ambiguous vars); names/order per the style guide (or the project's style)
 - [ ] scene is self-contained: calls down, signals up; dependencies injected or exported, no `get_parent()` chains
 - [ ] input via actions in `_unhandled_input` / physics polling; movement in `_physics_process` with `delta`

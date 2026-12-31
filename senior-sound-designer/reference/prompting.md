@@ -112,3 +112,14 @@ inconsistent loudness.
 - small-sfx at 2 s gives clean single short creature voices (grunt of effort, oof, bear grunt, paw steps, earth thuds). Longer voices (groan, bellow, dying moan) come out as steady noise, take medium at 1.3 to 2 s.
 - small-sfx also fails for anything with a sequence or a mechanism (trap armed, winch and latch, flame that catches): noise blocks. medium gives the sequence, move it with its loudest moment to the time you need.
 - "Constant" hiss, rumble and hum at 8 to 18 s swell and break off again on medium, in spite of padding 6.
+
+## Lessons from TDRPG hub and travel (2026-12)
+- medium wind takes hold nearly all energy below 120 Hz. Tilt them up (shelf at 300 to 700 Hz) and add moving noise bands, or small speakers play nothing.
+- "Friendly crystal charging up" on medium always came in C major (C, E, G, several seeds). Shift it to the key of the project. Its rise lasts only the first second and then decays, so the build-up has to be made in post.
+- small-sfx at 2 s is very good at hammer on anvil: one clean hit, short ring, all six seeds. Teleport, arrival and glow fading are noise on it.
+- Fire, forge and tavern murmur at 24 to 40 s with padding 6 are steady (forge fire within 1 dB on two of four seeds).
+
+## Lessons from TDRPG Romilly ice (2026-12)
+- Ice is a strong subject for both models: cracks, shattered blocks, slams and snow hits come back as one clean hit with a dry fall. small-sfx at 2 s gives the deeper body, medium the brighter glass.
+- small-sfx fails for "freezing", "frost spreading" and "ice shock wave" (steady noise). medium gives good crackle, but the shock wave is only low rumble and starts slowly.
+- Synthetic splinters made of pure partials look and act like beeps when they stand alone at the end. Mix them with short band noise and let them end early.
